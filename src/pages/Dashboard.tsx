@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { format, startOfDay, endOfDay, startOfMonth, endOfMonth, subDays, eachDayOfInterval } from 'date-fns';
 import { DollarSign, ShoppingCart, Users, Package, TrendingUp, TrendingDown, Clock, AlertTriangle, ArrowRight, UserMinus, Trophy, PieChart as PieChartIcon, PlusCircle, ArrowLeftRight, FileText, RefreshCw } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Dashboard() {
   const [stats, setStats] = useState({
@@ -25,6 +26,7 @@ export default function Dashboard() {
   const [categoryData, setCategoryData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const { t, currentLang } = useLanguage();
 
   const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6'];
 
@@ -132,19 +134,19 @@ export default function Dashboard() {
         const custQuery = query(collection(db, 'customers'));
         const custSnap = await getDocs(custQuery);
         const customersData = custSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const receivable = customersData.reduce((sum, c) => sum + (c.totalDue || 0), 0);
+        const receivable = customersData.reduce((sum, c: any) => sum + (c.totalDue || 0), 0);
         
         // Top Debtors
         const debtors = customersData
-          .filter(c => (c.totalDue || 0) > 0)
-          .sort((a, b) => (b.totalDue || 0) - (a.totalDue || 0))
+          .filter((c: any) => (c.totalDue || 0) > 0)
+          .sort((a: any, b: any) => (b.totalDue || 0) - (a.totalDue || 0))
           .slice(0, 5);
         setTopDebtors(debtors);
 
         // Suppliers Payable
         const suppQuery = query(collection(db, 'suppliers'));
         const suppSnap = await getDocs(suppQuery);
-        const payable = suppSnap.docs.reduce((sum, doc) => sum + (doc.data().totalDue || 0), 0);
+        const payable = suppSnap.docs.reduce((sum, doc) => sum + ((doc.data() as any).totalDue || 0), 0);
 
         setStats({
           dailySales: dailyTotal,
@@ -209,43 +211,60 @@ export default function Dashboard() {
 
   const handleRefresh = () => setRefreshKey(prev => prev + 1);
 
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return t('welcome_morning');
+    if (hour < 18) return t('welcome_afternoon');
+    return t('welcome_evening');
+  };
+
+  const userName = auth.currentUser?.displayName || 'User';
+
   if (loading && refreshKey === 0) {
-    return <div className="animate-pulse space-y-4">
-      <div className="h-8 bg-gray-200 rounded w-1/4"></div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-gray-200 rounded-xl"></div>)}
+    return (
+      <div className="flex flex-col items-center justify-center h-64 space-y-4">
+        <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+        <p className="text-indigo-600 font-medium">{t('loading')}</p>
       </div>
-    </div>;
+    );
   }
 
   const statCards = [
     { 
-      title: "Today's Sales", 
+      title: t('todays_sales'), 
       value: `৳${stats.dailySales.toLocaleString()}`, 
-      subtitle: `Profit: ৳${stats.dailyProfit.toLocaleString()}`,
+      subtitle: `${t('profit')}: ৳${stats.dailyProfit.toLocaleString()}`,
       icon: DollarSign, 
-      color: 'bg-emerald-500' 
+      color: 'bg-emerald-500',
+      borderColor: 'border-emerald-500',
+      ringColor: 'ring-emerald-100'
     },
     { 
-      title: "Monthly Sales", 
+      title: t('monthly_sales'), 
       value: `৳${stats.monthlySales.toLocaleString()}`, 
-      subtitle: `Profit: ৳${stats.monthlyProfit.toLocaleString()}`,
+      subtitle: `${t('profit')}: ৳${stats.monthlyProfit.toLocaleString()}`,
       icon: TrendingUp, 
-      color: 'bg-blue-500' 
+      color: 'bg-blue-500',
+      borderColor: 'border-blue-500',
+      ringColor: 'ring-blue-100'
     },
     { 
-      title: "Total Receivable", 
+      title: t('total_receivable'), 
       value: `৳${stats.totalReceivable.toLocaleString()}`, 
-      subtitle: 'From Customers',
+      subtitle: t('from_customers'),
       icon: Users, 
-      color: 'bg-amber-500' 
+      color: 'bg-amber-500',
+      borderColor: 'border-amber-500',
+      ringColor: 'ring-amber-100'
     },
     { 
-      title: "Total Payable", 
+      title: t('total_payable'), 
       value: `৳${stats.totalPayable.toLocaleString()}`, 
-      subtitle: 'To Suppliers',
+      subtitle: t('to_suppliers'),
       icon: TrendingDown, 
-      color: 'bg-rose-500' 
+      color: 'bg-rose-500',
+      borderColor: 'border-rose-500',
+      ringColor: 'ring-rose-100'
     },
   ];
 
@@ -253,7 +272,7 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{getGreeting()}, {userName}! 👋</h1>
           <p className="text-sm text-gray-500 mt-1">Welcome back! Here's what's happening today.</p>
         </div>
         <div className="flex items-center gap-3">
@@ -263,39 +282,40 @@ export default function Dashboard() {
             className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-sm disabled:opacity-50"
           >
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-            Refresh
+            {t('refresh')}
           </button>
           <span className="hidden sm:inline-block text-sm text-gray-500 bg-white px-3 py-2 rounded-lg shadow-sm border border-gray-100">
-            {format(new Date(), 'EEEE, MMMM d, yyyy')}
+            {currentLang === 'bn' ? new Date().toLocaleDateString('bn-BD', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : format(new Date(), 'EEEE, MMMM d, yyyy')}
           </span>
         </div>
       </div>
 
       {/* Quick Actions */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Link to="/pos" className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-xl shadow-sm transition-colors font-medium">
-          <ShoppingCart size={20} />
-          New Sale
+        <Link to="/pos" className="relative flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white p-4 rounded-xl shadow-md hover:shadow-lg transition-all font-medium overflow-hidden group">
+          <div className="absolute inset-0 bg-white/20 animate-pulse rounded-xl"></div>
+          <ShoppingCart size={20} className="relative z-10" />
+          <span className="relative z-10">{t('new_sale')}</span>
         </Link>
-        <Link to="/products" className="flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm transition-colors font-medium">
+        <Link to="/products" className="flex items-center justify-center gap-2 bg-white hover:bg-indigo-50/40 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm hover:shadow-md transition-all font-medium">
           <Package size={20} className="text-indigo-500" />
-          Add Product
+          {t('add_product')}
         </Link>
-        <Link to="/stock-transfer" className="flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm transition-colors font-medium">
+        <Link to="/stock-transfer" className="flex items-center justify-center gap-2 bg-white hover:bg-indigo-50/40 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm hover:shadow-md transition-all font-medium">
           <ArrowLeftRight size={20} className="text-emerald-500" />
-          Stock Transfer
+          {t('stock_transfer_btn')}
         </Link>
-        <Link to="/reports" className="flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm transition-colors font-medium">
+        <Link to="/reports" className="flex items-center justify-center gap-2 bg-white hover:bg-indigo-50/40 text-gray-700 border border-gray-200 p-4 rounded-xl shadow-sm hover:shadow-md transition-all font-medium">
           <FileText size={20} className="text-blue-500" />
-          View Reports
+          {t('view_reports')}
         </Link>
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {statCards.map((stat, idx) => (
-          <div key={idx} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex items-center gap-4">
-            <div className={`${stat.color} p-4 rounded-xl text-white`}>
+          <div key={idx} className={`bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100 border-t-4 ${stat.borderColor} flex items-center gap-4`}>
+            <div className={`${stat.color} p-4 rounded-xl text-white ring-4 ${stat.ringColor}`}>
               <stat.icon size={24} />
             </div>
             <div>
@@ -309,11 +329,17 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Chart */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900 mb-4">Weekly Sales Overview</h2>
+        <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">{t('weekly_overview')}</h2>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={salesData}>
+                <defs>
+                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.8}/>
+                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.8}/>
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} tickFormatter={(value) => `৳${value}`} />
@@ -321,22 +347,22 @@ export default function Dashboard() {
                   cursor={{ fill: '#f8fafc' }}
                   contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                 />
-                <Bar dataKey="sales" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="sales" fill="url(#colorSales)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         {/* Inventory Summary */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900 mb-4">Inventory Summary</h2>
+        <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">{t('inventory_summary')}</h2>
           <div className="space-y-4">
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
                   <Package size={20} />
                 </div>
-                <span className="font-medium text-gray-700">Total Products</span>
+                <span className="font-medium text-gray-700">{t('total_products')}</span>
               </div>
               <span className="text-xl font-bold text-gray-900">{stats.totalProducts}</span>
             </div>
@@ -346,7 +372,7 @@ export default function Dashboard() {
                 <div className="p-2 bg-rose-100 text-rose-600 rounded-lg">
                   <ShoppingCart size={20} />
                 </div>
-                <span className="font-medium text-gray-700">Low Stock Items</span>
+                <span className="font-medium text-gray-700">{t('low_stock_items')}</span>
               </div>
               <span className="text-xl font-bold text-rose-600">{stats.lowStockItems}</span>
             </div>
@@ -356,34 +382,34 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent Transactions */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+        <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <Clock size={20} className="text-indigo-500" />
-              Recent Transactions
+              {t('recent_transactions')}
             </h2>
-            <Link to="/sales" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
-              View All <ArrowRight size={16} />
+            <Link to="/sales-history" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
+              {t('view_all')} <ArrowRight size={16} />
             </Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-gray-500 text-xs uppercase tracking-wider">
-                  <th className="p-3 font-medium rounded-l-lg">Date</th>
-                  <th className="p-3 font-medium">Customer</th>
-                  <th className="p-3 font-medium text-right">Amount</th>
-                  <th className="p-3 font-medium text-center rounded-r-lg">Status</th>
+                  <th className="p-3 font-medium rounded-l-lg">{t('date')}</th>
+                  <th className="p-3 font-medium">{t('customer')}</th>
+                  <th className="p-3 font-medium text-right">{t('amount')}</th>
+                  <th className="p-3 font-medium text-center rounded-r-lg">{t('status')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {recentSales.map((sale) => (
-                  <tr key={sale.id} className="hover:bg-gray-50/50 transition-colors">
+                  <tr key={sale.id} className="hover:bg-indigo-50/40 transition-colors">
                     <td className="p-3 text-sm text-gray-600">
-                      {format(new Date(sale.date), 'MMM dd, hh:mm a')}
+                      {currentLang === 'bn' ? new Date(sale.date).toLocaleDateString('bn-BD') : format(new Date(sale.date), 'MMM dd, hh:mm a')}
                     </td>
                     <td className="p-3 text-sm font-medium text-gray-900">
-                      {sale.customerName || 'Walk-in'}
+                      {sale.customerName || t('walkin_customer')}
                     </td>
                     <td className="p-3 text-sm font-bold text-gray-900 text-right">
                       ৳{sale.total.toLocaleString()}
@@ -392,14 +418,14 @@ export default function Dashboard() {
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
                         sale.due > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
                       }`}>
-                        {sale.due > 0 ? 'Due' : 'Paid'}
+                        {sale.due > 0 ? t('due') : t('paid')}
                       </span>
                     </td>
                   </tr>
                 ))}
                 {recentSales.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="p-4 text-center text-sm text-gray-500">No recent transactions</td>
+                    <td colSpan={4} className="p-4 text-center text-sm text-gray-500">{t('no_transactions')}</td>
                   </tr>
                 )}
               </tbody>
@@ -408,14 +434,14 @@ export default function Dashboard() {
         </div>
 
         {/* Low Stock Alerts */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+        <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <AlertTriangle size={20} className="text-rose-500" />
-              Low Stock Alerts
+              {t('low_stock_alerts')}
             </h2>
             <Link to="/products" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
-              Manage Inventory <ArrowRight size={16} />
+              {t('manage_inventory')} <ArrowRight size={16} />
             </Link>
           </div>
           <div className="space-y-3">
@@ -431,29 +457,29 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-rose-600">{product.totalStock} in stock</p>
-                  <p className="text-xs text-gray-500">Threshold: {product.lowStockThreshold || 5}</p>
+                  <p className="text-sm font-bold text-rose-600">{product.totalStock} {t('in_stock')}</p>
+                  <p className="text-xs text-gray-500">{t('low_stock_threshold')}: {product.lowStockThreshold || 5}</p>
                 </div>
               </div>
             ))}
             {lowStockProducts.length === 0 && (
               <div className="p-6 text-center text-gray-500 bg-slate-50 rounded-xl border border-slate-100">
                 <Package size={24} className="mx-auto mb-2 text-gray-400" />
-                <p className="text-sm font-medium">All products are well stocked</p>
+                <p className="text-sm font-medium">{t('all_stocked')}</p>
               </div>
             )}
           </div>
         </div>
 
         {/* Top Debtors */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+        <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <UserMinus size={20} className="text-amber-500" />
-              Top Debtors
+              {t('top_debtors')}
             </h2>
             <Link to="/customers" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
-              View All <ArrowRight size={16} />
+              {t('view_all')} <ArrowRight size={16} />
             </Link>
           </div>
           <div className="space-y-3">
@@ -470,14 +496,14 @@ export default function Dashboard() {
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold text-amber-600">৳{customer.totalDue?.toLocaleString()}</p>
-                  <p className="text-xs text-gray-500">Pending Due</p>
+                  <p className="text-xs text-gray-500">{t('pending_due')}</p>
                 </div>
               </div>
             ))}
             {topDebtors.length === 0 && (
               <div className="p-6 text-center text-gray-500 bg-slate-50 rounded-xl border border-slate-100">
                 <Users size={24} className="mx-auto mb-2 text-gray-400" />
-                <p className="text-sm font-medium">No pending dues</p>
+                <p className="text-sm font-medium">{t('no_pending_dues')}</p>
               </div>
             )}
           </div>
@@ -489,14 +515,14 @@ export default function Dashboard() {
         <h2 className="text-xl font-bold text-gray-900 mb-6">Business Insights (This Month)</h2>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Top Selling Products */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                 <Trophy size={20} className="text-yellow-500" />
-                Top Selling Products
+                {t('top_selling')}
               </h2>
               <Link to="/products" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
-                View All <ArrowRight size={16} />
+                {t('view_all')} <ArrowRight size={16} />
               </Link>
             </div>
             <div className="space-y-3">
@@ -520,18 +546,18 @@ export default function Dashboard() {
               {topProducts.length === 0 && (
                 <div className="p-6 text-center text-gray-500 bg-slate-50 rounded-xl border border-slate-100">
                   <Package size={24} className="mx-auto mb-2 text-gray-400" />
-                  <p className="text-sm font-medium">No sales data this month</p>
+                  <p className="text-sm font-medium">{t('no_sales_data')}</p>
                 </div>
               )}
             </div>
           </div>
 
           {/* Sales by Category */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
             <div className="flex items-center mb-4">
               <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                 <PieChartIcon size={20} className="text-indigo-500" />
-                Sales by Category
+                {t('sales_by_category')}
               </h2>
             </div>
             <div className="h-72 flex items-center justify-center">

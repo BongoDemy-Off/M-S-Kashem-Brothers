@@ -17,6 +17,7 @@ import Suppliers from './pages/Suppliers';
 import HR from './pages/HR';
 import Reports from './pages/Reports';
 import StockTransfer from './pages/StockTransfer';
+import SalesHistory from './pages/SalesHistory';
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
@@ -34,7 +35,7 @@ export default function App() {
             setRole(userDoc.data().role);
           } else {
             // Default to admin if it's the owner email
-            if (currentUser.email === 'bongodemy.official@gmail.com') {
+            if (currentUser.email === 'riazjes@gmail.com') {
               setRole('admin');
             } else {
               setRole('pending'); // Needs admin approval
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="stock-transfer" element={<StockTransfer />} />
           <Route path="customers" element={<Customers />} />
           <Route path="suppliers" element={<Suppliers />} />
+          <Route path="sales-history" element={<SalesHistory />} />
           <Route path="hr" element={<HR />} />
           <Route path="reports" element={<Reports />} />
         </Route>

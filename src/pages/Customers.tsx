@@ -1,14 +1,23 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs, addDoc, doc, updateDoc, deleteDoc, increment } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { Plus, Search, Edit2, Trash2, Users, DollarSign, CreditCard } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, Users, DollarSign, CreditCard, BadgeDollarSign, X, Loader2 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Customers() {
+  const { t, currentLang } = useLanguage();
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
+  
+  // Payment Modal State
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [selectedCustomerForPayment, setSelectedCustomerForPayment] = useState<any>(null);
+  const [paymentData, setPaymentData] = useState({ amount: '', paymentMethod: 'cash', note: '' });
+  const [paymentError, setPaymentError] = useState('');
+  const [processingPayment, setProcessingPayment] = useState(false);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -57,7 +66,7 @@ export default function Customers() {
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this customer?")) {
+    if (window.confirm(t('delete_customer_confirm'))) {
       try {
         await deleteDoc(doc(db, 'customers', id));
         fetchCustomers();
@@ -68,34 +77,55 @@ export default function Customers() {
     }
   };
 
-  const handleReceivePayment = async (customer: any) => {
-    const amountStr = prompt(`Enter payment amount received from ${customer.name}:`);
-    if (!amountStr || isNaN(Number(amountStr))) return;
-    const amount = Number(amountStr);
+  const openPaymentModal = (customer: any) => {
+    setSelectedCustomerForPayment(customer);
+    setPaymentData({ amount: '', paymentMethod: 'cash', note: '' });
+    setPaymentError('');
+    setShowPaymentModal(true);
+  };
 
-    const method = prompt(`Enter payment method (cash/bank/bkash/check):`, 'cash');
-    if (!method) return;
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentError('');
+    
+    const amount = Number(paymentData.amount);
+    if (isNaN(amount) || amount <= 0) {
+      setPaymentError(t('amount_greater_than_zero'));
+      return;
+    }
+    if (amount > selectedCustomerForPayment.totalDue) {
+      setPaymentError(`${t('amount_exceeds_due')} (৳${currentLang === 'bn' ? selectedCustomerForPayment.totalDue.toLocaleString('bn-BD') : selectedCustomerForPayment.totalDue})`);
+      return;
+    }
 
+    setProcessingPayment(true);
     try {
       await addDoc(collection(db, 'payments'), {
-        type: 'customer_received',
-        entityId: customer.id,
-        entityName: customer.name,
+        type: 'customer_payment',
+        customerId: selectedCustomerForPayment.id,
+        customerName: selectedCustomerForPayment.name,
         amount,
-        method: method.toLowerCase(),
+        paymentMethod: paymentData.paymentMethod,
+        note: paymentData.note,
         date: new Date().toISOString(),
         createdBy: auth.currentUser?.uid
       });
 
-      await updateDoc(doc(db, 'customers', customer.id), {
+      await updateDoc(doc(db, 'customers', selectedCustomerForPayment.id), {
         totalDue: increment(-amount)
       });
 
-      alert(`Payment of ৳${amount} received successfully!`);
+      const successMsg = t('payment_received_success')
+        .replace('{amount}', currentLang === 'bn' ? amount.toLocaleString('bn-BD') : amount.toString())
+        .replace('{name}', selectedCustomerForPayment.name);
+      alert(successMsg);
+      setShowPaymentModal(false);
       fetchCustomers();
     } catch (error) {
-      console.error("Error receiving payment:", error);
-      alert("Failed to process payment");
+      console.error("Error processing payment:", error);
+      setPaymentError("Failed to process payment");
+    } finally {
+      setProcessingPayment(false);
     }
   };
 
@@ -119,27 +149,27 @@ export default function Customers() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{t('customers')}</h1>
         <button 
           onClick={() => {
             setEditingCustomer(null);
             setFormData({ name: '', phone: '', address: '', type: 'retail', totalDue: 0 });
             setIsModalOpen(true);
           }}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg hover:from-indigo-700 hover:to-violet-700 transition shadow-sm hover:shadow"
         >
           <Plus size={20} />
-          Add Customer
+          {t('add_customer_btn')}
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
         <div className="p-4 border-b border-gray-100">
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
             <input 
               type="text"
-              placeholder="Search customers by name or phone..."
+              placeholder={t('search_customers')}
               className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -151,24 +181,29 @@ export default function Customers() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                <th className="p-4 font-medium">Customer Details</th>
-                <th className="p-4 font-medium">Type</th>
-                <th className="p-4 font-medium text-right">Total Due</th>
-                <th className="p-4 font-medium text-right">Actions</th>
+                <th className="p-4 font-medium">{t('customer_details')}</th>
+                <th className="p-4 font-medium">{t('customer_type')}</th>
+                <th className="p-4 font-medium text-right">{t('total_due')}</th>
+                <th className="p-4 font-medium text-right">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="p-8 text-center text-gray-500">Loading customers...</td>
+                  <td colSpan={4} className="p-8 text-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                      <span>{t('loading_customers')}</span>
+                    </div>
+                  </td>
                 </tr>
               ) : filteredCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="p-8 text-center text-gray-500">No customers found.</td>
+                  <td colSpan={4} className="p-8 text-center text-gray-500">{t('no_customers_found')}</td>
                 </tr>
               ) : (
                 filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-gray-50 transition-colors">
+                  <tr key={customer.id} className="hover:bg-indigo-50/40 transition-colors">
                     <td className="p-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600">
@@ -182,24 +217,26 @@ export default function Customers() {
                     </td>
                     <td className="p-4">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${customer.type === 'wholesale' ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700'}`}>
-                        {customer.type}
+                        {customer.type === 'wholesale' ? t('wholesale') : t('retail')}
                       </span>
                     </td>
                     <td className="p-4 text-right">
                       <div className={`inline-flex items-center gap-1 font-bold ${customer.totalDue > 0 ? 'text-red-600' : 'text-gray-900'}`}>
                         <DollarSign size={16} />
-                        {customer.totalDue || 0}
+                        {currentLang === 'bn' ? (customer.totalDue || 0).toLocaleString('bn-BD') : (customer.totalDue || 0)}
                       </div>
                     </td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <button onClick={() => handleReceivePayment(customer)} title="Receive Payment" className="p-2 text-gray-400 hover:text-green-600 rounded-lg hover:bg-green-50 transition-colors">
-                          <CreditCard size={18} />
-                        </button>
-                        <button onClick={() => openEditModal(customer)} className="p-2 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors">
+                        {customer.totalDue > 0 && (
+                          <button onClick={() => openPaymentModal(customer)} title={t('receive_payment')} className="p-2 text-gray-400 hover:text-green-600 rounded-lg hover:bg-green-50 transition-colors">
+                            <BadgeDollarSign size={18} />
+                          </button>
+                        )}
+                        <button onClick={() => openEditModal(customer)} title={t('edit')} className="p-2 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors">
                           <Edit2 size={18} />
                         </button>
-                        <button onClick={() => handleDelete(customer.id)} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors">
+                        <button onClick={() => handleDelete(customer.id)} title={t('delete')} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors">
                           <Trash2 size={18} />
                         </button>
                       </div>
@@ -217,45 +254,139 @@ export default function Customers() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-900">{editingCustomer ? 'Edit Customer' : 'Add New Customer'}</h2>
+              <h2 className="text-xl font-bold text-gray-900">{editingCustomer ? t('edit_customer') : t('add_new_customer')}</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
             </div>
             
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">Customer Name *</label>
+                <label className="text-sm font-medium text-gray-700">{t('customer_name_req')}</label>
                 <input required type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
               </div>
               
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">Phone</label>
+                <label className="text-sm font-medium text-gray-700">{t('phone')}</label>
                 <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} />
               </div>
               
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">Address</label>
+                <label className="text-sm font-medium text-gray-700">{t('address')}</label>
                 <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
               </div>
               
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">Customer Type</label>
+                <label className="text-sm font-medium text-gray-700">{t('customer_type')}</label>
                 <select className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
-                  <option value="retail">Retail</option>
-                  <option value="wholesale">Wholesale</option>
+                  <option value="retail">{t('retail')}</option>
+                  <option value="wholesale">{t('wholesale')}</option>
                 </select>
               </div>
               
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">Initial Due (৳)</label>
+                <label className="text-sm font-medium text-gray-700">{t('initial_due')}</label>
                 <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.totalDue} onChange={e => setFormData({...formData, totalDue: Number(e.target.value)})} />
               </div>
 
               <div className="flex justify-end gap-3 pt-4">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                  Cancel
+                  {t('cancel')}
                 </button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors">
-                  {editingCustomer ? 'Update' : 'Save'}
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-lg hover:from-indigo-700 hover:to-violet-700 transition-colors shadow-sm">
+                  {editingCustomer ? t('update') : t('save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Payment Modal */}
+      {showPaymentModal && selectedCustomerForPayment && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-slate-50">
+              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                <BadgeDollarSign className="text-indigo-600" /> {t('receive_payment')}
+              </h2>
+              <button onClick={() => !processingPayment && setShowPaymentModal(false)} className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-200 transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <form onSubmit={handlePaymentSubmit} className="p-6 space-y-4">
+              <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 mb-4">
+                <p className="text-sm text-indigo-900 font-medium">{selectedCustomerForPayment.name}</p>
+                <p className="text-xs text-indigo-700">{selectedCustomerForPayment.phone}</p>
+                <div className="mt-2 pt-2 border-t border-indigo-200 flex justify-between items-center">
+                  <span className="text-sm font-medium text-indigo-900">{t('current_due')}</span>
+                  <span className="text-lg font-bold text-red-600">৳{currentLang === 'bn' ? selectedCustomerForPayment.totalDue.toLocaleString('bn-BD') : selectedCustomerForPayment.totalDue}</span>
+                </div>
+              </div>
+
+              {paymentError && (
+                <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100">
+                  {paymentError}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-700">{t('amount_received_req')}</label>
+                <input 
+                  required 
+                  type="number" 
+                  step="0.01"
+                  max={selectedCustomerForPayment.totalDue}
+                  className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" 
+                  value={paymentData.amount} 
+                  onChange={e => setPaymentData({...paymentData, amount: e.target.value})} 
+                  placeholder={`Max: ৳${selectedCustomerForPayment.totalDue}`}
+                />
+              </div>
+              
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-700">{t('payment_method')}</label>
+                <select 
+                  className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" 
+                  value={paymentData.paymentMethod} 
+                  onChange={e => setPaymentData({...paymentData, paymentMethod: e.target.value})}
+                >
+                  <option value="cash">{t('cash')}</option>
+                  <option value="bkash">{t('bkash_nagad')}</option>
+                  <option value="bank">{t('bank_transfer')}</option>
+                  <option value="check">{t('check')}</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-700">{t('note_optional')}</label>
+                <input 
+                  type="text" 
+                  className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" 
+                  value={paymentData.note} 
+                  onChange={e => setPaymentData({...paymentData, note: e.target.value})} 
+                  placeholder={t('note_placeholder')}
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4">
+                <button 
+                  type="button" 
+                  onClick={() => setShowPaymentModal(false)} 
+                  disabled={processingPayment}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  {t('cancel')}
+                </button>
+                <button 
+                  type="submit" 
+                  disabled={processingPayment || !paymentData.amount}
+                  className="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-lg hover:from-indigo-700 hover:to-violet-700 transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
+                >
+                  {processingPayment ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      {t('processing')}
+                    </>
+                  ) : t('confirm_payment')}
                 </button>
               </div>
             </form>

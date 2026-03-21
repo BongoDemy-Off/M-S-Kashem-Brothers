@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import { collection, query, getDocs, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { startOfDay, endOfDay, startOfMonth, endOfMonth, format } from 'date-fns';
-import { FileText, Download, Calendar } from 'lucide-react';
+import { FileText, Download, Calendar, Loader2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Reports() {
+  const { t, currentLang } = useLanguage();
   const [reportType, setReportType] = useState('daily_sales');
   const [dateRange, setDateRange] = useState('today');
   const [data, setData] = useState<any[]>([]);
@@ -200,53 +202,53 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
-        <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{t('reports')}</h1>
         <div className="flex gap-2">
           <button 
             onClick={handleExportPDF}
             className="flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 transition"
           >
             <Download size={20} />
-            Export PDF
+            {t('export_pdf')}
           </button>
           <button 
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg hover:from-indigo-700 hover:to-violet-700 transition shadow-sm hover:shadow"
           >
             <FileText size={20} />
-            Print
+            {t('print')}
           </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 print:hidden">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 print:hidden hover:shadow-md transition-shadow">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="space-y-1">
-            <label className="text-sm font-medium text-gray-700">Report Type</label>
+            <label className="text-sm font-medium text-gray-700">{t('report_type')}</label>
             <select 
               className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
               value={reportType}
               onChange={e => setReportType(e.target.value)}
             >
-              <option value="daily_sales">Sales Report</option>
-              <option value="payment_methods">Sales by Payment Method</option>
-              <option value="payments">All Recorded Payments</option>
-              <option value="stock">Stock Report</option>
-              <option value="due">Due Report (Receivable/Payable)</option>
-              <option value="transfers">Godown Transfers</option>
+              <option value="daily_sales">{t('sales_report')}</option>
+              <option value="payment_methods">{t('sales_by_payment_method')}</option>
+              <option value="payments">{t('all_recorded_payments')}</option>
+              <option value="stock">{t('stock_report')}</option>
+              <option value="due">{t('due_report')}</option>
+              <option value="transfers">{t('godown_transfers')}</option>
             </select>
           </div>
           
           {(reportType === 'daily_sales' || reportType === 'transfers' || reportType === 'payment_methods' || reportType === 'payments') && (
             <div className="space-y-1">
-              <label className="text-sm font-medium text-gray-700">Date Range</label>
+              <label className="text-sm font-medium text-gray-700">{t('date_range')}</label>
               <select 
                 className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={dateRange}
                 onChange={e => setDateRange(e.target.value)}
               >
-                <option value="today">Today</option>
-                <option value="month">This Month</option>
+                <option value="today">{t('today')}</option>
+                <option value="month">{t('this_month')}</option>
               </select>
             </div>
           )}
@@ -254,11 +256,11 @@ export default function Reports() {
       </div>
 
       {/* Report Content */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden print:shadow-none print:border-none">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden print:shadow-none print:border-none hover:shadow-md transition-shadow">
         <div className="p-6 border-b border-gray-100 text-center hidden print:block">
           <h2 className="text-2xl font-bold">M/S Kashem Brothers</h2>
-          <p className="text-gray-500 capitalize">{reportType.replace('_', ' ')}</p>
-          <p className="text-sm text-gray-400">{format(new Date(), 'PPpp')}</p>
+          <p className="text-gray-500 capitalize">{t(reportType)}</p>
+          <p className="text-sm text-gray-400">{currentLang === 'bn' ? new Date().toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: 'numeric' }) : format(new Date(), 'PPpp')}</p>
         </div>
 
         <div className="overflow-x-auto">
@@ -267,34 +269,34 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Date</th>
-                    <th className="p-4 font-medium">Customer</th>
-                    <th className="p-4 font-medium">Type</th>
-                    <th className="p-4 font-medium">Method</th>
-                    <th className="p-4 font-medium text-right">Total</th>
-                    <th className="p-4 font-medium text-right">Paid</th>
-                    <th className="p-4 font-medium text-right">Due</th>
+                    <th className="p-4 font-medium">{t('date')}</th>
+                    <th className="p-4 font-medium">{t('customer')}</th>
+                    <th className="p-4 font-medium">{t('type')}</th>
+                    <th className="p-4 font-medium">{t('payment_method')}</th>
+                    <th className="p-4 font-medium text-right">{t('total')}</th>
+                    <th className="p-4 font-medium text-right">{t('paid')}</th>
+                    <th className="p-4 font-medium text-right">{t('due')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={7} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={7} className="p-8 text-center">No sales found.</td></tr> :
+                  {loading ? <tr><td colSpan={7} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={7} className="p-8 text-center">{t('no_sales')}</td></tr> :
                    data.map(sale => (
-                    <tr key={sale.id}>
-                      <td className="p-4 text-sm">{new Date(sale.date).toLocaleString()}</td>
+                    <tr key={sale.id} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="p-4 text-sm">{currentLang === 'bn' ? new Date(sale.date).toLocaleString('bn-BD') : new Date(sale.date).toLocaleString()}</td>
                       <td className="p-4">{sale.customerName}</td>
-                      <td className="p-4 capitalize">{sale.type}</td>
-                      <td className="p-4 capitalize">{sale.paymentMethod || 'N/A'}</td>
-                      <td className="p-4 text-right font-medium">৳{sale.total}</td>
-                      <td className="p-4 text-right text-green-600">৳{sale.paid}</td>
-                      <td className="p-4 text-right text-red-600">৳{sale.due}</td>
+                      <td className="p-4 capitalize">{t(sale.type)}</td>
+                      <td className="p-4 capitalize">{t(sale.paymentMethod) || 'N/A'}</td>
+                      <td className="p-4 text-right font-medium">৳{currentLang === 'bn' ? sale.total.toLocaleString('bn-BD') : sale.total}</td>
+                      <td className="p-4 text-right text-green-600">৳{currentLang === 'bn' ? sale.paid.toLocaleString('bn-BD') : sale.paid}</td>
+                      <td className="p-4 text-right text-red-600">৳{currentLang === 'bn' ? sale.due.toLocaleString('bn-BD') : sale.due}</td>
                     </tr>
                   ))}
                   <tr className="bg-slate-50 font-bold">
-                    <td colSpan={4} className="p-4 text-right">Total:</td>
-                    <td className="p-4 text-right">৳{data.reduce((sum, s) => sum + s.total, 0)}</td>
-                    <td className="p-4 text-right text-green-600">৳{data.reduce((sum, s) => sum + s.paid, 0)}</td>
-                    <td className="p-4 text-right text-red-600">৳{data.reduce((sum, s) => sum + s.due, 0)}</td>
+                    <td colSpan={4} className="p-4 text-right">{t('total')}:</td>
+                    <td className="p-4 text-right">৳{currentLang === 'bn' ? data.reduce((sum, s) => sum + s.total, 0).toLocaleString('bn-BD') : data.reduce((sum, s) => sum + s.total, 0)}</td>
+                    <td className="p-4 text-right text-green-600">৳{currentLang === 'bn' ? data.reduce((sum, s) => sum + s.paid, 0).toLocaleString('bn-BD') : data.reduce((sum, s) => sum + s.paid, 0)}</td>
+                    <td className="p-4 text-right text-red-600">৳{currentLang === 'bn' ? data.reduce((sum, s) => sum + s.due, 0).toLocaleString('bn-BD') : data.reduce((sum, s) => sum + s.due, 0)}</td>
                   </tr>
                 </tbody>
               </>
@@ -304,32 +306,32 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Payment Method</th>
-                    <th className="p-4 font-medium text-right">Transactions</th>
-                    <th className="p-4 font-medium text-right">Total Sales</th>
-                    <th className="p-4 font-medium text-right">Total Paid</th>
-                    <th className="p-4 font-medium text-right">Total Due</th>
+                    <th className="p-4 font-medium">{t('payment_method')}</th>
+                    <th className="p-4 font-medium text-right">{t('transactions')}</th>
+                    <th className="p-4 font-medium text-right">{t('total_sales')}</th>
+                    <th className="p-4 font-medium text-right">{t('total_paid')}</th>
+                    <th className="p-4 font-medium text-right">{t('total_due')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={5} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">No data found.</td></tr> :
+                  {loading ? <tr><td colSpan={5} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">{t('no_data_found')}</td></tr> :
                    data.map((d, i) => (
-                    <tr key={i}>
-                      <td className="p-4 font-medium capitalize">{d.method}</td>
-                      <td className="p-4 text-right">{d.count}</td>
-                      <td className="p-4 text-right font-medium">৳{d.total}</td>
-                      <td className="p-4 text-right text-green-600">৳{d.paid}</td>
-                      <td className="p-4 text-right text-red-600">৳{d.due}</td>
+                    <tr key={i} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="p-4 font-medium capitalize">{t(d.method)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? d.count.toLocaleString('bn-BD') : d.count}</td>
+                      <td className="p-4 text-right font-medium">৳{currentLang === 'bn' ? d.total.toLocaleString('bn-BD') : d.total}</td>
+                      <td className="p-4 text-right text-green-600">৳{currentLang === 'bn' ? d.paid.toLocaleString('bn-BD') : d.paid}</td>
+                      <td className="p-4 text-right text-red-600">৳{currentLang === 'bn' ? d.due.toLocaleString('bn-BD') : d.due}</td>
                     </tr>
                   ))}
                   {data.length > 0 && (
                     <tr className="bg-slate-50 font-bold">
-                      <td className="p-4 text-right">Total:</td>
-                      <td className="p-4 text-right">{data.reduce((sum, d) => sum + d.count, 0)}</td>
-                      <td className="p-4 text-right">৳{data.reduce((sum, d) => sum + d.total, 0)}</td>
-                      <td className="p-4 text-right text-green-600">৳{data.reduce((sum, d) => sum + d.paid, 0)}</td>
-                      <td className="p-4 text-right text-red-600">৳{data.reduce((sum, d) => sum + d.due, 0)}</td>
+                      <td className="p-4 text-right">{t('total')}:</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? data.reduce((sum, d) => sum + d.count, 0).toLocaleString('bn-BD') : data.reduce((sum, d) => sum + d.count, 0)}</td>
+                      <td className="p-4 text-right">৳{currentLang === 'bn' ? data.reduce((sum, d) => sum + d.total, 0).toLocaleString('bn-BD') : data.reduce((sum, d) => sum + d.total, 0)}</td>
+                      <td className="p-4 text-right text-green-600">৳{currentLang === 'bn' ? data.reduce((sum, d) => sum + d.paid, 0).toLocaleString('bn-BD') : data.reduce((sum, d) => sum + d.paid, 0)}</td>
+                      <td className="p-4 text-right text-red-600">৳{currentLang === 'bn' ? data.reduce((sum, d) => sum + d.due, 0).toLocaleString('bn-BD') : data.reduce((sum, d) => sum + d.due, 0)}</td>
                     </tr>
                   )}
                 </tbody>
@@ -340,33 +342,33 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Date</th>
-                    <th className="p-4 font-medium">Type</th>
-                    <th className="p-4 font-medium">Entity Name</th>
-                    <th className="p-4 font-medium text-right">Amount</th>
-                    <th className="p-4 font-medium text-right">Method</th>
+                    <th className="p-4 font-medium">{t('date')}</th>
+                    <th className="p-4 font-medium">{t('type')}</th>
+                    <th className="p-4 font-medium">{t('entity_name')}</th>
+                    <th className="p-4 font-medium text-right">{t('amount')}</th>
+                    <th className="p-4 font-medium text-right">{t('payment_method')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={5} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">No payments found.</td></tr> :
+                  {loading ? <tr><td colSpan={5} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">{t('no_payments_found')}</td></tr> :
                    data.map(p => (
-                    <tr key={p.id}>
-                      <td className="p-4 text-sm">{new Date(p.date).toLocaleString()}</td>
+                    <tr key={p.id} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="p-4 text-sm">{currentLang === 'bn' ? new Date(p.date).toLocaleString('bn-BD') : new Date(p.date).toLocaleString()}</td>
                       <td className="p-4">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.type === 'customer_received' ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'}`}>
-                          {p.type === 'customer_received' ? 'Customer Received' : 'Supplier Paid'}
+                          {p.type === 'customer_received' ? t('customer_received') : t('supplier_paid')}
                         </span>
                       </td>
                       <td className="p-4 font-medium">{p.entityName}</td>
-                      <td className="p-4 text-right font-bold text-indigo-600">৳{p.amount}</td>
-                      <td className="p-4 text-right capitalize">{p.method}</td>
+                      <td className="p-4 text-right font-bold text-indigo-600">৳{currentLang === 'bn' ? p.amount.toLocaleString('bn-BD') : p.amount}</td>
+                      <td className="p-4 text-right capitalize">{t(p.method)}</td>
                     </tr>
                   ))}
                   {data.length > 0 && (
                     <tr className="bg-slate-50 font-bold">
-                      <td colSpan={3} className="p-4 text-right">Total:</td>
-                      <td className="p-4 text-right text-indigo-600">৳{data.reduce((sum, p) => sum + p.amount, 0)}</td>
+                      <td colSpan={3} className="p-4 text-right">{t('total')}:</td>
+                      <td className="p-4 text-right text-indigo-600">৳{currentLang === 'bn' ? data.reduce((sum, p) => sum + p.amount, 0).toLocaleString('bn-BD') : data.reduce((sum, p) => sum + p.amount, 0)}</td>
                       <td className="p-4"></td>
                     </tr>
                   )}
@@ -378,34 +380,34 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Product</th>
-                    <th className="p-4 font-medium">Category</th>
-                    <th className="p-4 font-medium text-right">Shop</th>
-                    <th className="p-4 font-medium text-right">Godown 1</th>
-                    <th className="p-4 font-medium text-right">Godown 2</th>
-                    <th className="p-4 font-medium text-right">Total Stock</th>
+                    <th className="p-4 font-medium">{t('product')}</th>
+                    <th className="p-4 font-medium">{t('category')}</th>
+                    <th className="p-4 font-medium text-right">{t('shop')}</th>
+                    <th className="p-4 font-medium text-right">{t('godown_1')}</th>
+                    <th className="p-4 font-medium text-right">{t('godown_2')}</th>
+                    <th className="p-4 font-medium text-right">{t('total_stock')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={6} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={6} className="p-8 text-center">No products found.</td></tr> :
+                  {loading ? <tr><td colSpan={6} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={6} className="p-8 text-center">{t('no_products_found')}</td></tr> :
                    data.map(p => (
-                    <tr key={p.id}>
+                    <tr key={p.id} className="hover:bg-indigo-50/40 transition-colors">
                       <td className="p-4 font-medium">{p.name}</td>
-                      <td className="p-4">{p.category}</td>
-                      <td className="p-4 text-right">{p.stockShop || 0}</td>
-                      <td className="p-4 text-right">{p.stockGodown1 || 0}</td>
-                      <td className="p-4 text-right">{p.stockGodown2 || 0}</td>
-                      <td className="p-4 text-right font-bold text-indigo-600">{(p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0)}</td>
+                      <td className="p-4">{t(p.category)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? (p.stockShop || 0).toLocaleString('bn-BD') : (p.stockShop || 0)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? (p.stockGodown1 || 0).toLocaleString('bn-BD') : (p.stockGodown1 || 0)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? (p.stockGodown2 || 0).toLocaleString('bn-BD') : (p.stockGodown2 || 0)}</td>
+                      <td className="p-4 text-right font-bold text-indigo-600">{currentLang === 'bn' ? ((p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0)).toLocaleString('bn-BD') : ((p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0))}</td>
                     </tr>
                   ))}
                   {data.length > 0 && (
                     <tr className="bg-slate-50 font-bold">
-                      <td colSpan={2} className="p-4 text-right">Total:</td>
-                      <td className="p-4 text-right">{data.reduce((sum, p) => sum + (p.stockShop || 0), 0)}</td>
-                      <td className="p-4 text-right">{data.reduce((sum, p) => sum + (p.stockGodown1 || 0), 0)}</td>
-                      <td className="p-4 text-right">{data.reduce((sum, p) => sum + (p.stockGodown2 || 0), 0)}</td>
-                      <td className="p-4 text-right text-indigo-600">{data.reduce((sum, p) => sum + (p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0), 0)}</td>
+                      <td colSpan={2} className="p-4 text-right">{t('total')}:</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? data.reduce((sum, p) => sum + (p.stockShop || 0), 0).toLocaleString('bn-BD') : data.reduce((sum, p) => sum + (p.stockShop || 0), 0)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? data.reduce((sum, p) => sum + (p.stockGodown1 || 0), 0).toLocaleString('bn-BD') : data.reduce((sum, p) => sum + (p.stockGodown1 || 0), 0)}</td>
+                      <td className="p-4 text-right">{currentLang === 'bn' ? data.reduce((sum, p) => sum + (p.stockGodown2 || 0), 0).toLocaleString('bn-BD') : data.reduce((sum, p) => sum + (p.stockGodown2 || 0), 0)}</td>
+                      <td className="p-4 text-right text-indigo-600">{currentLang === 'bn' ? data.reduce((sum, p) => sum + (p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0), 0).toLocaleString('bn-BD') : data.reduce((sum, p) => sum + (p.stockShop || 0) + (p.stockGodown1 || 0) + (p.stockGodown2 || 0), 0)}</td>
                     </tr>
                   )}
                 </tbody>
@@ -416,28 +418,28 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Type</th>
-                    <th className="p-4 font-medium">Name</th>
-                    <th className="p-4 font-medium text-right">Amount Due</th>
+                    <th className="p-4 font-medium">{t('type')}</th>
+                    <th className="p-4 font-medium">{t('name')}</th>
+                    <th className="p-4 font-medium text-right">{t('amount_due')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={3} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={3} className="p-8 text-center">No dues found.</td></tr> :
+                  {loading ? <tr><td colSpan={3} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={3} className="p-8 text-center">{t('no_dues_found')}</td></tr> :
                    data.map((d, i) => (
-                    <tr key={i}>
-                      <td className="p-4 font-medium">{d.type}</td>
+                    <tr key={i} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="p-4 font-medium">{t(d.type.toLowerCase().replace(' ', '_')) || d.type}</td>
                       <td className="p-4">{d.name}</td>
-                      <td className={`p-4 text-right font-bold ${d.type.includes('Receivable') ? 'text-green-600' : 'text-red-600'}`}>৳{d.amount}</td>
+                      <td className={`p-4 text-right font-bold ${d.type.includes('Receivable') ? 'text-green-600' : 'text-red-600'}`}>৳{currentLang === 'bn' ? d.amount.toLocaleString('bn-BD') : d.amount}</td>
                     </tr>
                   ))}
                   <tr className="bg-slate-50 font-bold">
-                    <td colSpan={2} className="p-4 text-right">Total Receivable:</td>
-                    <td className="p-4 text-right text-green-600">৳{data.filter(d => d.type.includes('Receivable')).reduce((sum, d) => sum + d.amount, 0)}</td>
+                    <td colSpan={2} className="p-4 text-right">{t('total_receivable')}:</td>
+                    <td className="p-4 text-right text-green-600">৳{currentLang === 'bn' ? data.filter(d => d.type.includes('Receivable')).reduce((sum, d) => sum + d.amount, 0).toLocaleString('bn-BD') : data.filter(d => d.type.includes('Receivable')).reduce((sum, d) => sum + d.amount, 0)}</td>
                   </tr>
                   <tr className="bg-slate-50 font-bold">
-                    <td colSpan={2} className="p-4 text-right">Total Payable:</td>
-                    <td className="p-4 text-right text-red-600">৳{data.filter(d => d.type.includes('Payable')).reduce((sum, d) => sum + d.amount, 0)}</td>
+                    <td colSpan={2} className="p-4 text-right">{t('total_payable')}:</td>
+                    <td className="p-4 text-right text-red-600">৳{currentLang === 'bn' ? data.filter(d => d.type.includes('Payable')).reduce((sum, d) => sum + d.amount, 0).toLocaleString('bn-BD') : data.filter(d => d.type.includes('Payable')).reduce((sum, d) => sum + d.amount, 0)}</td>
                   </tr>
                 </tbody>
               </>
@@ -447,23 +449,23 @@ export default function Reports() {
               <>
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 font-medium">Date</th>
-                    <th className="p-4 font-medium">Product</th>
-                    <th className="p-4 font-medium">From</th>
-                    <th className="p-4 font-medium">To</th>
-                    <th className="p-4 font-medium text-right">Qty</th>
+                    <th className="p-4 font-medium">{t('date')}</th>
+                    <th className="p-4 font-medium">{t('product')}</th>
+                    <th className="p-4 font-medium">{t('from')}</th>
+                    <th className="p-4 font-medium">{t('to')}</th>
+                    <th className="p-4 font-medium text-right">{t('qty')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading ? <tr><td colSpan={5} className="p-8 text-center">Loading...</td></tr> : 
-                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">No transfers found.</td></tr> :
+                  {loading ? <tr><td colSpan={5} className="p-8 text-center"><div className="flex justify-center items-center gap-2"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /> {t('loading')}</div></td></tr> : 
+                   data.length === 0 ? <tr><td colSpan={5} className="p-8 text-center">{t('no_transfers_found')}</td></tr> :
                    data.map(t => (
-                    <tr key={t.id}>
-                      <td className="p-4 text-sm">{new Date(t.date).toLocaleString()}</td>
+                    <tr key={t.id} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="p-4 text-sm">{currentLang === 'bn' ? new Date(t.date).toLocaleString('bn-BD') : new Date(t.date).toLocaleString()}</td>
                       <td className="p-4 font-medium">{t.productName}</td>
                       <td className="p-4 capitalize">{t.fromLocation}</td>
                       <td className="p-4 capitalize">{t.toLocation}</td>
-                      <td className="p-4 text-right font-bold text-indigo-600">{t.quantity}</td>
+                      <td className="p-4 text-right font-bold text-indigo-600">{currentLang === 'bn' ? t.quantity.toLocaleString('bn-BD') : t.quantity}</td>
                     </tr>
                   ))}
                 </tbody>

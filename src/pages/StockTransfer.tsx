@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs, addDoc, doc, updateDoc, increment } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { ArrowRightLeft, Package } from 'lucide-react';
+import { ArrowRightLeft, Package, Loader2 } from 'lucide-react';
 
 export default function StockTransfer() {
   const [products, setProducts] = useState<any[]>([]);
@@ -88,7 +88,7 @@ export default function StockTransfer() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Transfer Form */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow">
           <h2 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
             <ArrowRightLeft className="text-indigo-600" />
             New Transfer
@@ -152,7 +152,7 @@ export default function StockTransfer() {
             <button 
               type="submit"
               disabled={loading || !formData.productId}
-              className="w-full py-3 mt-4 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              className="w-full py-3 mt-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl font-bold hover:from-indigo-700 hover:to-violet-700 disabled:opacity-50 transition-colors shadow-sm hover:shadow"
             >
               Transfer Stock
             </button>
@@ -160,7 +160,7 @@ export default function StockTransfer() {
         </div>
 
         {/* Transfer History */}
-        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
           <div className="p-6 border-b border-gray-100">
             <h2 className="text-lg font-bold text-gray-900">Transfer History</h2>
           </div>
@@ -178,7 +178,12 @@ export default function StockTransfer() {
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="p-8 text-center text-gray-500">Loading history...</td>
+                    <td colSpan={5} className="p-8 text-center text-gray-500">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                        <span>Loading history...</span>
+                      </div>
+                    </td>
                   </tr>
                 ) : transfers.length === 0 ? (
                   <tr>
@@ -186,7 +191,7 @@ export default function StockTransfer() {
                   </tr>
                 ) : (
                   transfers.map((t) => (
-                    <tr key={t.id} className="hover:bg-gray-50">
+                    <tr key={t.id} className="hover:bg-indigo-50/40 transition-colors">
                       <td className="p-4 text-sm text-gray-600">{new Date(t.date).toLocaleString()}</td>
                       <td className="p-4 font-medium text-gray-900">{t.productName}</td>
                       <td className="p-4 capitalize text-gray-600">{t.fromLocation}</td>

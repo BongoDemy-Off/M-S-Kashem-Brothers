@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, getDocs, addDoc, doc, updateDoc, increment } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { Search, Plus, Minus, Trash2, UserPlus, CreditCard, FileText, ShoppingCart, Keyboard, X, PackageOpen, PauseCircle, PlayCircle } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { Search, Plus, Minus, Trash2, UserPlus, CreditCard, FileText, ShoppingCart, Keyboard, X, PackageOpen, PauseCircle, PlayCircle, Camera, Upload, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const getInitialsColor = (name: string) => {
@@ -14,6 +15,7 @@ const getInitialsColor = (name: string) => {
 };
 
 export default function POS() {
+  const { t, currentLang } = useLanguage();
   const [products, setProducts] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [cart, setCart] = useState<any[]>([]);
@@ -28,6 +30,7 @@ export default function POS() {
   const [discount, setDiscount] = useState<number | ''>(0);
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage'>('fixed');
   const [taxRate, setTaxRate] = useState<number | ''>(0);
+  const [sellFrom, setSellFrom] = useState<'stockShop' | 'stockGodown1' | 'stockGodown2'>('stockShop');
   
   const [loading, setLoading] = useState(false);
   const [showInvoice, setShowInvoice] = useState(false);
@@ -41,6 +44,14 @@ export default function POS() {
   const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', address: '' });
   const [addingCustomer, setAddingCustomer] = useState(false);
+
+  // Scanner Modal State
+  const [showScannerModal, setShowScannerModal] = useState(false);
+  const [scannerLoading, setScannerLoading] = useState(false);
+  const [scannedItems, setScannedItems] = useState<any[]>([]);
+  const [scannerError, setScannerError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -121,7 +132,7 @@ export default function POS() {
       id: Date.now().toString(),
       cart: [...cart],
       customerId: selectedCustomer?.id || null,
-      customerName: selectedCustomer?.name || 'Walk-in Customer',
+      customerName: selectedCustomer?.name || t('walkin_customer'),
       saleType,
       timestamp: new Date().toISOString()
     };
@@ -158,8 +169,9 @@ export default function POS() {
     try {
       const saleData = {
         customerId: selectedCustomer?.id || 'walk-in',
-        customerName: selectedCustomer?.name || 'Walk-in Customer',
+        customerName: selectedCustomer?.name || t('walkin_customer'),
         type: saleType,
+        sellFrom,
         items: cart.map(item => ({
           productId: item.id,
           name: item.name,
@@ -182,10 +194,10 @@ export default function POS() {
 
       const docRef = await addDoc(collection(db, 'sales'), saleData);
 
-      // Update inventory (deduct from shop stock)
+      // Update inventory (deduct from selected stock)
       for (const item of cart) {
         await updateDoc(doc(db, 'products', item.id), {
-          stockShop: increment(-item.qty)
+          [sellFrom]: increment(-item.qty)
         });
       }
 
@@ -237,6 +249,82 @@ export default function POS() {
     }
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setScannerLoading(true);
+    setScannerError(null);
+    setScannedItems([]);
+
+    try {
+      const { GoogleGenAI } = await import('@google/genai');
+      const ai = new GoogleGenAI({ apiKey: (import.meta as any).env.VITE_GEMINI_API_KEY });
+
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = async () => {
+        const base64Data = (reader.result as string).split(',')[1];
+        
+        try {
+          const response = await ai.models.generateContent({
+            model: 'gemini-3-flash-preview',
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    data: base64Data,
+                    mimeType: file.type,
+                  }
+                },
+                {
+                  text: 'You are a receipt/bill analyzer for a tailoring supplies shop in Bangladesh called M/S Kashem Brothers. Analyze this receipt or handwritten bill image and extract the items. Return ONLY a valid JSON array with no markdown, no explanation. Format: [{"name": "product name", "qty": 1, "price": 0}]. If you cannot read an item clearly, make your best guess. Prices should be numbers only.'
+                }
+              ]
+            }
+          });
+
+          const jsonStr = response.text?.trim().replace(/```json/g, '').replace(/```/g, '') || '[]';
+          const items = JSON.parse(jsonStr);
+          
+          if (Array.isArray(items) && items.length > 0) {
+            setScannedItems(items);
+          } else {
+            setScannerError("Could not read the receipt. Please try again or add items manually.");
+          }
+        } catch (err) {
+          console.error("Gemini API Error:", err);
+          setScannerError("Could not read the receipt. Please try again or add items manually.");
+        } finally {
+          setScannerLoading(false);
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          if (cameraInputRef.current) cameraInputRef.current.value = '';
+        }
+      };
+    } catch (err) {
+      console.error("Error setting up Gemini:", err);
+      setScannerError("Could not read the receipt. Please try again or add items manually.");
+      setScannerLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (cameraInputRef.current) cameraInputRef.current.value = '';
+    }
+  };
+
+  const confirmScannedItems = () => {
+    const newCartItems = scannedItems.map(item => ({
+      id: `scanned-${Date.now()}-${Math.random()}`,
+      name: item.name || 'Unknown Item',
+      qty: Number(item.qty) || 1,
+      price: Number(item.price) || 0,
+      total: (Number(item.qty) || 1) * (Number(item.price) || 0),
+      isScanned: true
+    }));
+    
+    setCart([...cart, ...newCartItems]);
+    setShowScannerModal(false);
+    setScannedItems([]);
+  };
+
   const handleCheckoutRef = useRef(handleCheckout);
   useEffect(() => {
     handleCheckoutRef.current = handleCheckout;
@@ -271,16 +359,16 @@ export default function POS() {
           <div className="text-center mb-4">
             <h2 className="text-xl font-bold uppercase">M/S Kashem Brothers</h2>
             <p className="text-xs">Fancy Market, Jessore</p>
-            <p className="text-xs mt-1">Tel: +880 1XXX-XXXXXX</p>
+            <p className="text-xs mt-1">Tel: +880 1920-556106</p>
             <div className="border-b border-dashed border-gray-400 my-2"></div>
-            <p className="text-xs font-bold">RECEIPT</p>
+            <p className="text-xs font-bold">{t('invoice').toUpperCase()}</p>
             <p className="text-xs">#{lastSale.id.slice(-6).toUpperCase()}</p>
-            <p className="text-xs">{new Date(lastSale.date).toLocaleString()}</p>
+            <p className="text-xs">{new Date(lastSale.date).toLocaleString(currentLang === 'bn' ? 'bn-BD' : 'en-US')}</p>
           </div>
           
           <div className="mb-2 text-xs">
-            <p>Customer: {lastSale.customerName}</p>
-            <p>Type: {lastSale.type.toUpperCase()}</p>
+            <p>{t('customer')}: {lastSale.customerName}</p>
+            <p>{t('type')}: {lastSale.type === 'retail' ? t('retail') : t('wholesale')}</p>
           </div>
 
           <div className="border-b border-dashed border-gray-400 mb-2"></div>
@@ -288,9 +376,9 @@ export default function POS() {
           <table className="w-full text-xs mb-2">
             <thead>
               <tr className="text-left">
-                <th className="pb-1 font-normal">Item</th>
-                <th className="pb-1 font-normal text-center">Qty</th>
-                <th className="pb-1 font-normal text-right">Total</th>
+                <th className="pb-1 font-normal">{t('item')}</th>
+                <th className="pb-1 font-normal text-center">{t('qty')}</th>
+                <th className="pb-1 font-normal text-right">{t('total')}</th>
               </tr>
             </thead>
             <tbody>
@@ -311,33 +399,33 @@ export default function POS() {
 
           <div className="space-y-1 text-xs">
             <div className="flex justify-between">
-              <span>Subtotal:</span>
+              <span>{t('subtotal')}:</span>
               <span>{lastSale.subtotal}</span>
             </div>
             {lastSale.discount > 0 && (
               <div className="flex justify-between">
-                <span>Discount:</span>
+                <span>{t('discount')}:</span>
                 <span>-{lastSale.discount}</span>
               </div>
             )}
             {lastSale.taxAmount > 0 && (
               <div className="flex justify-between">
-                <span>Tax ({lastSale.taxRate}%):</span>
+                <span>{t('tax')} ({lastSale.taxRate}%):</span>
                 <span>{lastSale.taxAmount.toFixed(2)}</span>
               </div>
             )}
             <div className="border-b border-dashed border-gray-400 my-1"></div>
             <div className="flex justify-between font-bold text-sm">
-              <span>TOTAL:</span>
+              <span>{t('total').toUpperCase()}:</span>
               <span>{lastSale.total.toFixed(2)}</span>
             </div>
             <div className="flex justify-between mt-2">
-              <span>Paid ({lastSale.paymentMethod}):</span>
+              <span>{t('paid')} ({lastSale.paymentMethod === 'cash' ? t('cash') : lastSale.paymentMethod === 'bkash' ? t('bkash_nagad') : lastSale.paymentMethod === 'bank' ? t('bank_transfer') : t('check')}):</span>
               <span>{lastSale.paid}</span>
             </div>
             {lastSale.due > 0 && (
               <div className="flex justify-between font-bold">
-                <span>DUE:</span>
+                <span>{t('due').toUpperCase()}:</span>
                 <span>{lastSale.due.toFixed(2)}</span>
               </div>
             )}
@@ -345,8 +433,8 @@ export default function POS() {
 
           <div className="border-b border-dashed border-gray-400 my-4"></div>
           <div className="text-center text-xs">
-            <p>Thank you for your business!</p>
-            <p className="mt-1 text-[10px]">Powered by BongoDemy</p>
+            <p>{t('thank_you')}</p>
+            <p className="mt-1 text-[10px]">{t('powered_by')}</p>
           </div>
         </div>
 
@@ -355,13 +443,13 @@ export default function POS() {
             onClick={() => window.print()}
             className="px-6 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-800"
           >
-            Print Receipt
+            {t('print_receipt')}
           </button>
           <button 
             onClick={() => setShowInvoice(false)}
             className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
           >
-            New Sale (Esc)
+            {t('new_sale_esc')}
           </button>
         </div>
       </div>
@@ -374,33 +462,42 @@ export default function POS() {
       <div className="flex-1 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-4 border-b border-gray-100 space-y-3">
           <div className="flex items-center justify-between mb-1">
-            <h2 className="text-lg font-bold text-gray-900">Products</h2>
+            <h2 className="text-lg font-bold text-gray-900">{t('products')}</h2>
             <div className="flex items-center gap-3 text-xs text-gray-500 font-medium">
-              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">F2</kbd> Search</span>
-              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">F9</kbd> Checkout</span>
-              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">Esc</kbd> Clear</span>
+              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">F2</kbd> {t('search')}</span>
+              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">F9</kbd> {t('complete_sale')}</span>
+              <span className="flex items-center gap-1"><kbd className="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-sans">Esc</kbd> {t('cancel')}</span>
               
               <button 
                 onClick={() => setShowHeldSalesModal(true)}
                 className="ml-2 flex items-center gap-1 bg-indigo-50 text-indigo-600 px-2 py-1 rounded hover:bg-indigo-100 transition-colors"
               >
                 <FileText size={14} />
-                Held ({heldSales.length})
+                {t('held_sales')} ({heldSales.length})
               </button>
             </div>
           </div>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-            <input 
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search or scan barcode (Press Enter)..."
-              className="w-full pl-10 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-indigo-500"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              autoFocus
-            />
+          <div className="relative flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+              <input 
+                ref={searchInputRef}
+                type="text"
+                placeholder={t('search_scan')}
+                className="w-full pl-10 pr-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-indigo-500"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                autoFocus
+              />
+            </div>
+            <button
+              onClick={() => setShowScannerModal(true)}
+              className="p-3 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-colors shrink-0"
+              title={t('scan_receipt')}
+            >
+              <Camera size={24} />
+            </button>
           </div>
           {/* Category Pills */}
           <div className="flex overflow-x-auto pb-1 gap-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
@@ -414,7 +511,7 @@ export default function POS() {
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
               >
-                {category}
+                {category === 'All' ? t('all') : (category === 'Uncategorized' ? t('uncategorized') : category)}
               </button>
             ))}
           </div>
@@ -426,7 +523,7 @@ export default function POS() {
               <div 
                 key={product.id}
                 onClick={() => addToCart(product)}
-                className="bg-white border border-gray-200 rounded-xl p-3 cursor-pointer hover:border-indigo-500 hover:shadow-md transition-all group flex flex-col"
+                className="bg-white border border-gray-200 rounded-2xl p-3 cursor-pointer hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-100 hover:scale-[1.02] transition-all duration-200 group flex flex-col"
               >
                 <div className="flex items-start gap-3 mb-3">
                   {product.imageUrl ? (
@@ -437,14 +534,14 @@ export default function POS() {
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs text-gray-500 mb-0.5 truncate">{product.category || 'Uncategorized'}</div>
+                    <div className="text-xs text-gray-500 mb-0.5 truncate">{product.category === 'Uncategorized' ? t('uncategorized') : (product.category || t('uncategorized'))}</div>
                     <div className="font-semibold text-gray-900 text-sm group-hover:text-indigo-600 line-clamp-2 leading-tight">
                       {product.name}
                     </div>
                   </div>
                 </div>
                 <div className="flex justify-between items-end mt-auto pt-2 border-t border-gray-50">
-                  <span className="text-xs text-gray-500">Stock: <span className="font-medium text-gray-700">{product.stockShop || 0}</span></span>
+                  <span className="text-xs text-gray-500">{t('stock')}: <span className="font-medium text-gray-700">{product.stockShop || 0}</span></span>
                   <span className="font-bold text-indigo-600">
                     ৳{saleType === 'wholesale' ? product.wholesalePrice : product.retailPrice}
                   </span>
@@ -457,6 +554,19 @@ export default function POS() {
 
       {/* Cart Section */}
       <div className="w-full lg:w-96 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden shrink-0">
+        {/* Cart Header */}
+        <div className="p-4 border-b border-gray-100 bg-white flex items-center justify-between">
+          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <ShoppingCart size={20} className="text-indigo-600" />
+            {t('current_sale')}
+          </h2>
+          {cart.length > 0 && (
+            <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-full">
+              {cart.reduce((sum, item) => sum + item.qty, 0)} {t('items')}
+            </span>
+          )}
+        </div>
+
         {/* Customer & Type Selection */}
         <div className="p-4 border-b border-gray-100 space-y-4 bg-slate-50">
           <div className="flex gap-2 p-1 bg-gray-200 rounded-lg">
@@ -467,7 +577,7 @@ export default function POS() {
                 setCart(cart.map(item => ({ ...item, price: item.retailPrice, total: item.qty * item.retailPrice })));
               }}
             >
-              Retail
+              {t('retail')}
             </button>
             <button 
               className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${saleType === 'wholesale' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
@@ -476,7 +586,7 @@ export default function POS() {
                 setCart(cart.map(item => ({ ...item, price: item.wholesalePrice, total: item.qty * item.wholesalePrice })));
               }}
             >
-              Wholesale
+              {t('wholesale')}
             </button>
           </div>
 
@@ -486,7 +596,7 @@ export default function POS() {
               value={selectedCustomer?.id || ''}
               onChange={(e) => setSelectedCustomer(customers.find(c => c.id === e.target.value) || null)}
             >
-              <option value="">Walk-in Customer</option>
+              <option value="">{t('walkin_customer')}</option>
               {customers.map(c => (
                 <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
               ))}
@@ -494,7 +604,7 @@ export default function POS() {
             <button
               onClick={() => setShowNewCustomerModal(true)}
               className="p-2.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl transition-colors flex items-center justify-center"
-              title="Add New Customer"
+              title={t('add_new_customer')}
             >
               <UserPlus size={20} />
             </button>
@@ -502,15 +612,15 @@ export default function POS() {
         </div>
 
         {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50/50">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-4">
-              <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center">
-                <PackageOpen size={40} className="text-gray-300" />
+              <div className="w-24 h-24 bg-indigo-50 rounded-full flex items-center justify-center">
+                <ShoppingCart size={40} className="text-indigo-300" />
               </div>
               <div className="text-center">
-                <p className="font-medium text-gray-600">Cart is empty</p>
-                <p className="text-sm mt-1">Scan barcode or search products</p>
+                <p className="font-medium text-gray-600 text-lg">{t('cart_empty')}</p>
+                <p className="text-sm mt-1 text-gray-400">{t('scan_to_add')}</p>
               </div>
             </div>
           ) : (
@@ -521,7 +631,7 @@ export default function POS() {
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.15 } }}
-                  className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 shadow-sm"
+                  className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 shadow-sm border-l-4 border-l-indigo-400"
                 >
                   {item.imageUrl ? (
                     <img src={item.imageUrl} alt={item.name} className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0" referrerPolicy="no-referrer" />
@@ -552,12 +662,12 @@ export default function POS() {
         {/* Checkout Panel */}
         <div className="p-4 border-t border-gray-100 bg-slate-50 space-y-3">
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Subtotal</span>
+            <span>{t('subtotal')}</span>
             <span>৳{subtotal}</span>
           </div>
           
           <div className="flex items-center justify-between gap-4">
-            <span className="text-sm text-gray-600">Discount</span>
+            <span className="text-sm text-gray-600">{t('discount')}</span>
             <div className="flex items-center gap-1 w-32">
               <button 
                 onClick={() => setDiscountType(discountType === 'fixed' ? 'percentage' : 'fixed')}
@@ -577,7 +687,7 @@ export default function POS() {
           </div>
 
           <div className="flex items-center justify-between gap-4">
-            <span className="text-sm text-gray-600">Tax Rate</span>
+            <span className="text-sm text-gray-600">{t('tax_rate')}</span>
             <div className="relative w-24">
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500">%</span>
               <input 
@@ -590,26 +700,38 @@ export default function POS() {
           </div>
 
           <div className="flex justify-between text-lg font-bold text-gray-900 pt-2 border-t border-gray-200">
-            <span>Total</span>
+            <span>{t('total')}</span>
             <span>৳{total.toFixed(2)}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 pt-2">
             <div className="space-y-1">
-              <label className="text-xs text-gray-500 font-medium">Payment Method</label>
+              <label className="text-xs text-gray-500 font-medium">{t('payment_method')}</label>
               <select 
                 className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
               >
-                <option value="cash">Cash</option>
-                <option value="bkash">bKash/Nagad</option>
-                <option value="bank">Bank Transfer</option>
-                <option value="check">Check</option>
+                <option value="cash">{t('cash')}</option>
+                <option value="bkash">{t('bkash_nagad')}</option>
+                <option value="bank">{t('bank_transfer')}</option>
+                <option value="check">{t('check')}</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-gray-500 font-medium">Paid Amount</label>
+              <label className="text-xs text-gray-500 font-medium">{t('sell_from')}</label>
+              <select 
+                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                value={sellFrom}
+                onChange={(e) => setSellFrom(e.target.value as any)}
+              >
+                <option value="stockShop">{t('shop')}</option>
+                <option value="stockGodown1">{t('godown1')}</option>
+                <option value="stockGodown2">{t('godown2')}</option>
+              </select>
+            </div>
+            <div className="space-y-1 col-span-2">
+              <label className="text-xs text-gray-500 font-medium">{t('paid_amount')}</label>
               <input 
                 type="number" 
                 className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -618,7 +740,7 @@ export default function POS() {
                 placeholder={`৳${total.toFixed(2)}`}
               />
               <div className="flex flex-wrap gap-1 mt-1">
-                <button onClick={() => setPaidAmount(total)} className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs rounded font-medium transition-colors">Exact</button>
+                <button onClick={() => setPaidAmount(total)} className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs rounded font-medium transition-colors">{t('exact')}</button>
                 <button onClick={() => setPaidAmount(500)} className="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs rounded font-medium transition-colors">500</button>
                 <button onClick={() => setPaidAmount(1000)} className="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs rounded font-medium transition-colors">1K</button>
                 <button onClick={() => setPaidAmount(2000)} className="px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs rounded font-medium transition-colors">2K</button>
@@ -629,7 +751,7 @@ export default function POS() {
 
           {due > 0 && (
             <div className="flex justify-between text-sm font-semibold text-red-600 bg-red-50 p-2 rounded-lg">
-              <span>Due Amount</span>
+              <span>{t('due_amount')}</span>
               <span>৳{due.toFixed(2)}</span>
             </div>
           )}
@@ -639,19 +761,24 @@ export default function POS() {
               onClick={handleHoldSale}
               disabled={cart.length === 0}
               className="px-4 py-3 bg-orange-100 text-orange-700 rounded-xl font-bold hover:bg-orange-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
-              title="Hold Sale"
+              title={t('hold_sale')}
             >
               <PauseCircle size={20} />
             </button>
             <button 
               onClick={handleCheckout}
               disabled={cart.length === 0 || loading || (due > 0 && !selectedCustomer)}
-              className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+              className="flex-1 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl font-bold hover:from-indigo-700 hover:to-violet-700 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
-              {loading ? 'Processing...' : (
+              {loading ? (
+                <>
+                  <Loader2 size={20} className="animate-spin" />
+                  {t('processing')}
+                </>
+              ) : (
                 <>
                   <CreditCard size={20} />
-                  Complete Sale (F9)
+                  {t('complete_sale')} (F9)
                 </>
               )}
             </button>
@@ -664,14 +791,14 @@ export default function POS() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
             <div className="p-4 border-b border-gray-100 flex justify-between items-center">
-              <h3 className="text-lg font-bold text-gray-900">Add New Customer</h3>
+              <h3 className="text-lg font-bold text-gray-900">{t('add_new_customer')}</h3>
               <button onClick={() => setShowNewCustomerModal(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={20} />
               </button>
             </div>
             <form onSubmit={handleAddCustomer} className="p-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('name')} *</label>
                 <input 
                   required 
                   type="text" 
@@ -681,7 +808,7 @@ export default function POS() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('phone')} *</label>
                 <input 
                   required 
                   type="tel" 
@@ -691,7 +818,7 @@ export default function POS() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('address')}</label>
                 <textarea 
                   className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" 
                   rows={2} 
@@ -700,9 +827,9 @@ export default function POS() {
                 ></textarea>
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowNewCustomerModal(false)} className="flex-1 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200">Cancel</button>
+                <button type="button" onClick={() => setShowNewCustomerModal(false)} className="flex-1 py-2 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200">{t('cancel')}</button>
                 <button type="submit" disabled={addingCustomer} className="flex-1 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50">
-                  {addingCustomer ? 'Saving...' : 'Save Customer'}
+                  {addingCustomer ? t('saving') : t('save_customer')}
                 </button>
               </div>
             </form>
@@ -717,7 +844,7 @@ export default function POS() {
             <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
               <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                 <PauseCircle className="text-orange-500" />
-                Held Sales
+                {t('held_sales')}
               </h3>
               <button onClick={() => setShowHeldSalesModal(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={20} />
@@ -726,7 +853,7 @@ export default function POS() {
             <div className="flex-1 overflow-y-auto p-4">
               {heldSales.length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
-                  No sales currently on hold.
+                  {t('no_held_sales')}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -735,7 +862,7 @@ export default function POS() {
                       <div>
                         <p className="font-bold text-gray-900">{sale.customerName}</p>
                         <p className="text-sm text-gray-500">
-                          {new Date(sale.timestamp).toLocaleTimeString()} • {sale.cart.length} items • {sale.saleType}
+                          {new Date(sale.timestamp).toLocaleTimeString(currentLang === 'bn' ? 'bn-BD' : 'en-US')} • {sale.cart.length} {t('items')} • {sale.saleType === 'retail' ? t('retail') : t('wholesale')}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -747,7 +874,7 @@ export default function POS() {
                           className="flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 font-medium transition-colors"
                         >
                           <PlayCircle size={16} />
-                          Resume
+                          {t('resume')}
                         </button>
                         <button 
                           onClick={() => setHeldSales(heldSales.filter(s => s.id !== sale.id))}
@@ -764,6 +891,127 @@ export default function POS() {
           </div>
         </div>
       )}
+      {/* Scanner Modal */}
+      <AnimatePresence>
+        {showScannerModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0">
+            <motion.div 
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => !scannerLoading && setShowScannerModal(false)}
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <div className="p-4 sm:p-6 border-b border-gray-100 flex justify-between items-center bg-slate-50">
+                <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                  <Camera className="text-indigo-600" /> {t('ai_receipt_scanner')}
+                </h2>
+                <button onClick={() => !scannerLoading && setShowScannerModal(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+                {scannerLoading ? (
+                  <div className="flex flex-col items-center justify-center py-12 space-y-4">
+                    <Loader2 className="w-12 h-12 text-indigo-600 animate-spin" />
+                    <p className="text-gray-600 font-medium">{t('reading_receipt')}</p>
+                    <p className="text-sm text-gray-400 text-center max-w-xs">{t('ai_analyzing')}</p>
+                  </div>
+                ) : scannedItems.length > 0 ? (
+                  <div className="space-y-4">
+                    <p className="text-sm font-medium text-gray-700">{t('extracted_items')} ({scannedItems.length}):</p>
+                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-gray-50 text-gray-600 font-medium border-b border-gray-200">
+                          <tr>
+                            <th className="px-4 py-2">{t('item_name')}</th>
+                            <th className="px-4 py-2 text-center">{t('qty')}</th>
+                            <th className="px-4 py-2 text-right">{t('price')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {scannedItems.map((item, idx) => (
+                            <tr key={idx} className="bg-white">
+                              <td className="px-4 py-2 font-medium text-gray-900">{item.name}</td>
+                              <td className="px-4 py-2 text-center">{item.qty}</td>
+                              <td className="px-4 py-2 text-right">৳{item.price}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="flex gap-3 pt-4">
+                      <button 
+                        onClick={() => setScannedItems([])}
+                        className="flex-1 px-4 py-2 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-colors"
+                      >
+                        {t('discard')}
+                      </button>
+                      <button 
+                        onClick={confirmScannedItems}
+                        className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition-colors"
+                      >
+                        {t('add_to_cart')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {scannerError && (
+                      <div className="p-4 bg-red-50 text-red-700 rounded-xl text-sm border border-red-100">
+                        {scannerError}
+                      </div>
+                    )}
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <button 
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="flex flex-col items-center justify-center gap-3 p-6 border-2 border-dashed border-indigo-200 rounded-2xl hover:border-indigo-500 hover:bg-indigo-50 transition-all group"
+                      >
+                        <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
+                          <Camera size={24} />
+                        </div>
+                        <span className="font-medium text-indigo-900">{t('take_photo')}</span>
+                        <span className="text-xs text-indigo-500 text-center">{t('use_camera')}</span>
+                      </button>
+                      
+                      <button 
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex flex-col items-center justify-center gap-3 p-6 border-2 border-dashed border-gray-200 rounded-2xl hover:border-gray-400 hover:bg-gray-50 transition-all group"
+                      >
+                        <div className="w-12 h-12 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
+                          <Upload size={24} />
+                        </div>
+                        <span className="font-medium text-gray-900">{t('upload_image')}</span>
+                        <span className="text-xs text-gray-500 text-center">{t('choose_gallery')}</span>
+                      </button>
+                    </div>
+                    
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      capture="environment" 
+                      className="hidden" 
+                      ref={cameraInputRef}
+                      onChange={handleImageUpload}
+                    />
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      ref={fileInputRef}
+                      onChange={handleImageUpload}
+                    />
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,15 +1,23 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, getDocs, addDoc, doc, updateDoc, deleteDoc, writeBatch, where, orderBy } from 'firebase/firestore';
-import { db, auth } from '../firebase';
-import { Plus, Search, Edit2, Trash2, Package, AlertTriangle, CheckSquare, Square, X, History, DollarSign, XCircle } from 'lucide-react';
+import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { db, auth, storage } from '../firebase';
+import { Plus, Search, Edit2, Trash2, Package, AlertTriangle, CheckSquare, Square, X, History, DollarSign, XCircle, UploadCloud, Loader2 } from 'lucide-react';
+
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Products() {
+  const { t, currentLang } = useLanguage();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [stockFilter, setStockFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadError, setUploadError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [isBulkStockModalOpen, setIsBulkStockModalOpen] = useState(false);
@@ -55,6 +63,66 @@ export default function Products() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      setUploadError('Image size must be less than 2MB');
+      return;
+    }
+
+    setUploadError('');
+    setUploadProgress(0);
+    setPreviewUrl(URL.createObjectURL(file));
+
+    const filename = `${Date.now()}_${file.name}`;
+    const storageRef = ref(storage, `products/${filename}`);
+    const uploadTask = uploadBytesResumable(storageRef, file);
+
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+        setUploadProgress(progress);
+      },
+      (error) => {
+        console.error('Upload error:', error);
+        setUploadError('Failed to upload image');
+        setUploadProgress(null);
+      },
+      async () => {
+        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+        
+        if (formData.imageUrl && formData.imageUrl.includes('firebasestorage.googleapis.com')) {
+          try {
+            const oldImageRef = ref(storage, formData.imageUrl);
+            await deleteObject(oldImageRef);
+          } catch (error) {
+            console.error('Error deleting old image:', error);
+          }
+        }
+
+        setFormData({ ...formData, imageUrl: downloadURL });
+        setPreviewUrl('');
+        setUploadProgress(null);
+      }
+    );
+  };
+
+  const handleRemoveImage = async () => {
+    if (formData.imageUrl && formData.imageUrl.includes('firebasestorage.googleapis.com')) {
+      try {
+        const oldImageRef = ref(storage, formData.imageUrl);
+        await deleteObject(oldImageRef);
+      } catch (error) {
+        console.error('Error deleting image:', error);
+      }
+    }
+    setFormData({ ...formData, imageUrl: '' });
+    setPreviewUrl('');
   };
 
   useEffect(() => {
@@ -309,7 +377,7 @@ export default function Products() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Products & Inventory</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{t('products_inventory')}</h1>
         <button 
           onClick={() => {
             setEditingProduct(null);
@@ -320,61 +388,61 @@ export default function Products() {
             });
             setIsModalOpen(true);
           }}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-lg hover:from-indigo-700 hover:to-violet-700 transition shadow-sm hover:shadow"
         >
           <Plus size={20} />
-          Add Product
+          {t('add_product')}
         </button>
       </div>
 
       {/* Inventory Summary Dashboard */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4 hover:shadow-md transition-shadow border-t-4 border-t-indigo-500">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 ring-4 ring-indigo-50/50">
             <Package size={24} />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-500">Total Products</p>
+            <p className="text-sm font-medium text-gray-500">{t('total_products')}</p>
             <p className="text-2xl font-bold text-gray-900">{totalProducts}</p>
           </div>
         </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4 hover:shadow-md transition-shadow border-t-4 border-t-emerald-500">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 ring-4 ring-emerald-50/50">
             <DollarSign size={24} />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-500">Inventory Value</p>
+            <p className="text-sm font-medium text-gray-500">{t('inventory_value')}</p>
             <p className="text-2xl font-bold text-gray-900">৳{totalInventoryValue.toLocaleString()}</p>
           </div>
         </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4 hover:shadow-md transition-shadow border-t-4 border-t-orange-500">
+          <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 ring-4 ring-orange-50/50">
             <AlertTriangle size={24} />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-500">Low Stock Alerts</p>
+            <p className="text-sm font-medium text-gray-500">{t('low_stock_alerts')}</p>
             <p className="text-2xl font-bold text-gray-900">{lowStockCount}</p>
           </div>
         </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+        <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4 hover:shadow-md transition-shadow border-t-4 border-t-red-500">
+          <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 ring-4 ring-red-50/50">
             <XCircle size={24} />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-500">Out of Stock</p>
+            <p className="text-sm font-medium text-gray-500">{t('out_of_stock')}</p>
             <p className="text-2xl font-bold text-gray-900">{outOfStockCount}</p>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
         <div className="p-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto flex-1">
             <div className="relative max-w-md w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
               <input 
                 type="text"
-                placeholder="Search by name, category, or variant..."
+                placeholder={t('search_products')}
                 className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -385,37 +453,37 @@ export default function Products() {
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value)}
             >
-              <option value="all">All Stock Status</option>
-              <option value="in_stock">In Stock (Healthy)</option>
-              <option value="low_stock">Low Stock</option>
-              <option value="out_of_stock">Out of Stock</option>
+              <option value="all">{t('all_stock_status')}</option>
+              <option value="in_stock">{t('in_stock_healthy')}</option>
+              <option value="low_stock">{t('low_stock')}</option>
+              <option value="out_of_stock">{t('out_of_stock')}</option>
             </select>
           </div>
           
           {selectedProducts.length > 0 && (
             <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-lg border border-indigo-100 w-full sm:w-auto">
               <span className="text-sm font-medium text-indigo-700 whitespace-nowrap">
-                {selectedProducts.length} selected
+                {selectedProducts.length} {t('selected')}
               </span>
               <div className="h-4 w-px bg-indigo-200"></div>
               <button 
                 onClick={() => setIsBulkStockModalOpen(true)}
                 className="text-sm font-medium text-indigo-700 hover:text-indigo-800 transition-colors"
               >
-                Update Stock
+                {t('update_stock')}
               </button>
               <div className="h-4 w-px bg-indigo-200"></div>
               <button 
                 onClick={handleBulkDelete}
                 className="text-sm font-medium text-red-600 hover:text-red-700 transition-colors"
               >
-                Delete
+                {t('delete')}
               </button>
               <div className="h-4 w-px bg-indigo-200"></div>
               <button 
                 onClick={() => setSelectedProducts([])}
                 className="text-gray-500 hover:text-gray-700"
-                title="Clear selection"
+                title={t('clear_selection')}
               >
                 <X size={16} />
               </button>
@@ -435,22 +503,27 @@ export default function Products() {
                     onChange={handleSelectAll}
                   />
                 </th>
-                <th className="p-4 font-medium">Product Name</th>
-                <th className="p-4 font-medium">Category</th>
-                <th className="p-4 font-medium text-right">Prices (W/R)</th>
-                <th className="p-4 font-medium text-center">Stock (Shop/G1/G2)</th>
-                <th className="p-4 font-medium text-center">Total Stock</th>
-                <th className="p-4 font-medium text-right">Actions</th>
+                <th className="p-4 font-medium">{t('product_name')}</th>
+                <th className="p-4 font-medium">{t('category')}</th>
+                <th className="p-4 font-medium text-right">{t('prices_wr')}</th>
+                <th className="p-4 font-medium text-center">{t('stock_locations')}</th>
+                <th className="p-4 font-medium text-center">{t('total_stock')}</th>
+                <th className="p-4 font-medium text-right">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-gray-500">Loading products...</td>
+                  <td colSpan={7} className="p-8 text-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                      <span>{t('loading_products')}</span>
+                    </div>
+                  </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-gray-500">No products found.</td>
+                  <td colSpan={7} className="p-8 text-center text-gray-500">{t('no_products_found')}</td>
                 </tr>
               ) : (
                 filteredProducts.map((product) => {
@@ -459,7 +532,7 @@ export default function Products() {
                   const isSelected = selectedProducts.includes(product.id);
 
                   return (
-                    <tr key={product.id} className={`hover:bg-gray-50 transition-colors ${isSelected ? 'bg-indigo-50/30' : ''}`}>
+                    <tr key={product.id} className={`hover:bg-indigo-50/40 transition-colors ${isSelected ? 'bg-indigo-50/30' : ''}`}>
                       <td className="p-4 text-center">
                         <input 
                           type="checkbox" 
@@ -498,7 +571,7 @@ export default function Products() {
                       </td>
                       <td className="p-4 text-right">
                         <p className="text-sm font-medium text-gray-900">৳{product.wholesalePrice} / ৳{product.retailPrice}</p>
-                        <p className="text-xs text-gray-500">Cost: ৳{product.purchasePrice}</p>
+                        <p className="text-xs text-gray-500">{t('cost')}: ৳{product.purchasePrice}</p>
                       </td>
                       <td className="p-4 text-center text-sm text-gray-600">
                         {product.stockShop || 0} / {product.stockGodown1 || 0} / {product.stockGodown2 || 0}
@@ -515,16 +588,16 @@ export default function Products() {
                             setAdjustStockProduct(product);
                             setAdjustStockData({ location: 'Shop', quantityChange: 0 });
                             setIsAdjustStockModalOpen(true);
-                          }} className="p-2 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors" title="Adjust Stock">
+                          }} className="p-2 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors" title={t('adjust_stock')}>
                             <Package size={18} />
                           </button>
-                          <button onClick={() => fetchStockHistory(product)} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors" title="View History">
+                          <button onClick={() => fetchStockHistory(product)} className="p-2 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors" title={t('view_history')}>
                             <History size={18} />
                           </button>
-                          <button onClick={() => openEditModal(product)} className="p-2 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors" title="Edit">
+                          <button onClick={() => openEditModal(product)} className="p-2 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors" title={t('edit')}>
                             <Edit2 size={18} />
                           </button>
-                          <button onClick={() => handleDelete(product.id)} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors" title="Delete">
+                          <button onClick={() => handleDelete(product.id)} className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors" title={t('delete')}>
                             <Trash2 size={18} />
                           </button>
                         </div>
@@ -543,7 +616,7 @@ export default function Products() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white z-10">
-              <h2 className="text-xl font-bold text-gray-900">{editingProduct ? 'Edit Product' : 'Add New Product'}</h2>
+              <h2 className="text-xl font-bold text-gray-900">{editingProduct ? t('edit_product') : t('add_new_product')}</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <Trash2 size={24} className="hidden" /> {/* Placeholder for close icon, using text for now */}
                 &times;
@@ -553,62 +626,108 @@ export default function Products() {
             <form onSubmit={handleSubmit} className="p-6 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Product Name *</label>
+                  <label className="text-sm font-medium text-gray-700">{t('product_name')} *</label>
                   <input required type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Category *</label>
+                  <label className="text-sm font-medium text-gray-700">{t('category')} *</label>
                   <input required type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Sub-Category</label>
+                  <label className="text-sm font-medium text-gray-700">{t('sub_category')}</label>
                   <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.subCategory} onChange={e => setFormData({...formData, subCategory: e.target.value})} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Variant (Color/Size/Brand)</label>
+                  <label className="text-sm font-medium text-gray-700">{t('variant')}</label>
                   <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.variant} onChange={e => setFormData({...formData, variant: e.target.value})} />
                 </div>
                 <div className="space-y-1 md:col-span-2">
-                  <label className="text-sm font-medium text-gray-700">Image URL</label>
-                  <input type="url" placeholder="https://example.com/image.jpg" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.imageUrl} onChange={e => setFormData({...formData, imageUrl: e.target.value})} />
+                  <label className="text-sm font-medium text-gray-700">{t('product_image')}</label>
+                  
+                  {formData.imageUrl || previewUrl ? (
+                    <div className="relative w-32 h-32 rounded-xl border border-gray-200 overflow-hidden group">
+                      <img src={formData.imageUrl || previewUrl} alt="Product preview" className="w-full h-full object-cover" />
+                      
+                      {uploadProgress !== null ? (
+                        <div className="absolute inset-0 bg-white/80 flex flex-col items-center justify-center">
+                          <div className="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-1"></div>
+                          <span className="text-xs font-bold text-indigo-600">{Math.round(uploadProgress)}%</span>
+                        </div>
+                      ) : (
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <button 
+                            type="button"
+                            onClick={handleRemoveImage}
+                            className="p-2 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div 
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`w-full p-6 border-2 border-dashed rounded-xl flex flex-col items-center justify-center cursor-pointer transition-colors
+                        ${uploadProgress !== null ? 'border-indigo-300 bg-indigo-50' : 'border-gray-300 hover:border-indigo-500 hover:bg-indigo-50/50'}
+                      `}
+                    >
+                      <input 
+                        type="file" 
+                        ref={fileInputRef}
+                        onChange={handleImageUpload}
+                        accept="image/*"
+                        className="hidden"
+                      />
+                      
+                      <div className="text-center">
+                        <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                          <UploadCloud size={24} />
+                        </div>
+                        <p className="text-sm font-medium text-gray-900">{t('click_upload_image')}</p>
+                        <p className="text-xs text-gray-500 mt-1">{t('image_size_hint')}</p>
+                      </div>
+                    </div>
+                  )}
+                  {uploadError && <p className="text-sm text-red-600 mt-1">{uploadError}</p>}
                 </div>
               </div>
 
               <div className="border-t border-gray-100 pt-6">
-                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">Pricing</h3>
+                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">{t('pricing')}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Purchase Price</label>
+                    <label className="text-sm font-medium text-gray-700">{t('purchase_price')}</label>
                     <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.purchasePrice} onChange={e => setFormData({...formData, purchasePrice: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Wholesale Price *</label>
+                    <label className="text-sm font-medium text-gray-700">{t('wholesale_price')} *</label>
                     <input required type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.wholesalePrice} onChange={e => setFormData({...formData, wholesalePrice: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Retail Price *</label>
+                    <label className="text-sm font-medium text-gray-700">{t('retail_price')} *</label>
                     <input required type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.retailPrice} onChange={e => setFormData({...formData, retailPrice: Number(e.target.value)})} />
                   </div>
                 </div>
               </div>
 
               <div className="border-t border-gray-100 pt-6">
-                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">Inventory</h3>
+                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">{t('inventory')}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Shop Stock</label>
+                    <label className="text-sm font-medium text-gray-700">{t('shop_stock')}</label>
                     <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.stockShop} onChange={e => setFormData({...formData, stockShop: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Godown 1 Stock</label>
+                    <label className="text-sm font-medium text-gray-700">{t('godown1_stock')}</label>
                     <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.stockGodown1} onChange={e => setFormData({...formData, stockGodown1: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Godown 2 Stock</label>
+                    <label className="text-sm font-medium text-gray-700">{t('godown2_stock')}</label>
                     <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.stockGodown2} onChange={e => setFormData({...formData, stockGodown2: Number(e.target.value)})} />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">Low Stock Alert</label>
+                    <label className="text-sm font-medium text-gray-700">{t('low_stock_alert')}</label>
                     <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={formData.lowStockThreshold} onChange={e => setFormData({...formData, lowStockThreshold: Number(e.target.value)})} />
                   </div>
                 </div>
@@ -616,10 +735,10 @@ export default function Products() {
 
               <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                  Cancel
+                  {t('cancel')}
                 </button>
-                <button type="submit" className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors">
-                  {editingProduct ? 'Update Product' : 'Save Product'}
+                <button type="submit" disabled={uploadProgress !== null} className="px-6 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-lg hover:from-indigo-700 hover:to-violet-700 transition-colors disabled:opacity-50 shadow-sm">
+                  {uploadProgress !== null ? t('uploading_image') : editingProduct ? t('update_product') : t('save_product')}
                 </button>
               </div>
             </form>
@@ -632,7 +751,7 @@ export default function Products() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-900">Adjust Stock</h2>
+              <h2 className="text-xl font-bold text-gray-900">{t('adjust_stock')}</h2>
               <button onClick={() => setIsAdjustStockModalOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={24} />
               </button>
@@ -642,44 +761,44 @@ export default function Products() {
               <div className="bg-gray-50 p-4 rounded-lg border border-gray-200">
                 <p className="font-medium text-gray-900">{adjustStockProduct.name}</p>
                 <p className="text-sm text-gray-500">
-                  Current Stock: Shop ({adjustStockProduct.stockShop || 0}) • G1 ({adjustStockProduct.stockGodown1 || 0}) • G2 ({adjustStockProduct.stockGodown2 || 0})
+                  {t('current_stock')}: {t('shop')} ({adjustStockProduct.stockShop || 0}) • {t('godown1')} ({adjustStockProduct.stockGodown1 || 0}) • {t('godown2')} ({adjustStockProduct.stockGodown2 || 0})
                 </p>
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Location</label>
+                  <label className="text-sm font-medium text-gray-700">{t('location')}</label>
                   <select 
                     className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
                     value={adjustStockData.location}
                     onChange={e => setAdjustStockData({...adjustStockData, location: e.target.value})}
                   >
-                    <option value="Shop">Shop</option>
-                    <option value="Godown 1">Godown 1</option>
-                    <option value="Godown 2">Godown 2</option>
+                    <option value="Shop">{t('shop')}</option>
+                    <option value="Godown 1">{t('godown1')}</option>
+                    <option value="Godown 2">{t('godown2')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Quantity Change (+/-)</label>
+                  <label className="text-sm font-medium text-gray-700">{t('quantity_change')}</label>
                   <input 
                     type="number" 
                     required
-                    placeholder="e.g., 5 or -3"
+                    placeholder={t('quantity_hint')}
                     className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
                     value={adjustStockData.quantityChange || ''}
                     onChange={e => setAdjustStockData({...adjustStockData, quantityChange: Number(e.target.value)})}
                   />
-                  <p className="text-xs text-gray-500 mt-1">Use positive numbers to add stock, negative to reduce.</p>
+                  <p className="text-xs text-gray-500 mt-1">{t('quantity_help')}</p>
                 </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
                 <button type="button" onClick={() => setIsAdjustStockModalOpen(false)} className="px-6 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                  Cancel
+                  {t('cancel')}
                 </button>
-                <button type="submit" disabled={loading} className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50">
-                  {loading ? 'Saving...' : 'Save Changes'}
+                <button type="submit" disabled={loading} className="px-6 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-lg hover:from-indigo-700 hover:to-violet-700 transition-colors disabled:opacity-50 shadow-sm">
+                  {loading ? t('saving') : t('save_changes')}
                 </button>
               </div>
             </form>
@@ -692,7 +811,7 @@ export default function Products() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-900">Bulk Update Stock</h2>
+              <h2 className="text-xl font-bold text-gray-900">{t('bulk_update_stock')}</h2>
               <button onClick={() => setIsBulkStockModalOpen(false)} className="text-gray-400 hover:text-gray-600">
                 &times;
               </button>
@@ -700,30 +819,30 @@ export default function Products() {
             
             <form onSubmit={handleBulkStockUpdate} className="p-6 space-y-6">
               <p className="text-sm text-gray-600">
-                Add or subtract stock for {selectedProducts.length} selected products. Use negative numbers to reduce stock.
+                {t('bulk_update_hint').replace('{count}', selectedProducts.length.toString())}
               </p>
               
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Shop Stock Adjustment</label>
+                  <label className="text-sm font-medium text-gray-700">{t('shop_stock_adjustment')}</label>
                   <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={bulkStockData.stockShop} onChange={e => setBulkStockData({...bulkStockData, stockShop: Number(e.target.value)})} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Godown 1 Stock Adjustment</label>
+                  <label className="text-sm font-medium text-gray-700">{t('godown1_stock_adjustment')}</label>
                   <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={bulkStockData.stockGodown1} onChange={e => setBulkStockData({...bulkStockData, stockGodown1: Number(e.target.value)})} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Godown 2 Stock Adjustment</label>
+                  <label className="text-sm font-medium text-gray-700">{t('godown2_stock_adjustment')}</label>
                   <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" value={bulkStockData.stockGodown2} onChange={e => setBulkStockData({...bulkStockData, stockGodown2: Number(e.target.value)})} />
                 </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
                 <button type="button" onClick={() => setIsBulkStockModalOpen(false)} className="px-6 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                  Cancel
+                  {t('cancel')}
                 </button>
-                <button type="submit" disabled={loading} className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50">
-                  {loading ? 'Updating...' : 'Update Stock'}
+                <button type="submit" disabled={loading} className="px-6 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-lg hover:from-indigo-700 hover:to-violet-700 transition-colors disabled:opacity-50 shadow-sm">
+                  {loading ? t('updating') : t('bulk_update')}
                 </button>
               </div>
             </form>
@@ -737,7 +856,7 @@ export default function Products() {
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center shrink-0">
               <div>
-                <h2 className="text-xl font-bold text-gray-900">Stock History</h2>
+                <h2 className="text-xl font-bold text-gray-900">{t('stock_history')}</h2>
                 <p className="text-sm text-gray-500 mt-1">{historyProduct?.name} {historyProduct?.variant ? `(${historyProduct.variant})` : ''}</p>
               </div>
               <button onClick={() => setIsHistoryModalOpen(false)} className="text-gray-400 hover:text-gray-600">
@@ -747,39 +866,47 @@ export default function Products() {
             
             <div className="p-6 overflow-y-auto flex-1">
               {historyLoading ? (
-                <div className="text-center py-8 text-gray-500">Loading history...</div>
+                <div className="flex flex-col items-center justify-center py-8 space-y-2 text-gray-500">
+                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                  <span>{t('loading_history')}</span>
+                </div>
               ) : stockHistory.length === 0 ? (
-                <div className="text-center py-8 text-gray-500">No stock movements recorded for this product.</div>
+                <div className="text-center py-8 text-gray-500">{t('no_stock_history')}</div>
               ) : (
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 text-gray-500 text-sm uppercase tracking-wider">
-                      <th className="p-3 font-medium">Date</th>
-                      <th className="p-3 font-medium">Action</th>
-                      <th className="p-3 font-medium">Location</th>
-                      <th className="p-3 font-medium text-right">Quantity Change</th>
+                      <th className="p-3 font-medium">{t('date')}</th>
+                      <th className="p-3 font-medium">{t('action')}</th>
+                      <th className="p-3 font-medium">{t('location')}</th>
+                      <th className="p-3 font-medium text-right">{t('quantity')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {stockHistory.map((movement) => (
                       <tr key={movement.id} className="hover:bg-gray-50">
                         <td className="p-3 text-sm text-gray-900">
-                          {new Date(movement.date).toLocaleString()}
+                          {currentLang === 'bn' 
+                            ? new Date(movement.date).toLocaleString('bn-BD') 
+                            : new Date(movement.date).toLocaleString()}
                         </td>
                         <td className="p-3 text-sm">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize
                             ${movement.action === 'sale' ? 'bg-red-100 text-red-800' : 
                               movement.action === 'purchase' ? 'bg-green-100 text-green-800' : 
                               'bg-blue-100 text-blue-800'}`}>
-                            {movement.action.replace('_', ' ')}
+                            {t(movement.action)}
                           </span>
                         </td>
                         <td className="p-3 text-sm text-gray-600">
-                          {movement.location}
+                          {movement.location === 'shop' ? t('shop') : 
+                           movement.location === 'godown1' ? t('godown1') : 
+                           movement.location === 'godown2' ? t('godown2') : movement.location}
                         </td>
                         <td className="p-3 text-sm font-medium text-right">
                           <span className={movement.quantityChange > 0 ? 'text-green-600' : movement.quantityChange < 0 ? 'text-red-600' : 'text-gray-600'}>
-                            {movement.quantityChange > 0 ? '+' : ''}{movement.quantityChange}
+                            {movement.quantityChange > 0 ? '+' : ''}
+                            {currentLang === 'bn' ? movement.quantityChange.toLocaleString('bn-BD') : movement.quantityChange}
                           </span>
                         </td>
                       </tr>
