@@ -3,8 +3,10 @@ import { signInWithPopup } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
 import { Store, Loader2 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Login() {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -52,7 +54,7 @@ export default function Login() {
             M/S Kashem Brothers
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            POS & Inventory Management System
+            {t('pos_inventory_system')}
           </p>
         </div>
         
@@ -75,9 +77,9 @@ export default function Login() {
             {loading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                Signing in...
+                {t('signing_in')}
               </>
-            ) : 'Sign in with Google'}
+            ) : t('sign_in_google')}
           </button>
         </div>
       </div>

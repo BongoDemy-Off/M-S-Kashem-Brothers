@@ -88,7 +88,7 @@ export default function Suppliers() {
       fetchSuppliers();
     } catch (error) {
       console.error("Error saving supplier:", error);
-      alert("Failed to save supplier");
+      alert(t('failed_save_supplier'));
     }
   };
 
@@ -99,7 +99,7 @@ export default function Suppliers() {
         fetchSuppliers();
       } catch (error) {
         console.error("Error deleting supplier:", error);
-        alert("Failed to delete supplier");
+        alert(t('failed_delete_supplier'));
       }
     }
   };

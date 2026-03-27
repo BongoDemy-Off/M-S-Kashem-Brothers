@@ -161,7 +161,7 @@ export default function POS() {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     if (due > 0 && !selectedCustomer) {
-      alert("Please select a registered customer for due sales.");
+      alert(t('select_customer_due'));
       return;
     }
 
@@ -220,7 +220,7 @@ export default function POS() {
       
     } catch (error) {
       console.error("Checkout error:", error);
-      alert("Error processing sale");
+      alert(t('error_processing_sale'));
     } finally {
       setLoading(false);
     }
@@ -243,7 +243,7 @@ export default function POS() {
       setNewCustomer({ name: '', phone: '', address: '' });
     } catch (error) {
       console.error("Error adding customer:", error);
-      alert("Failed to add customer");
+      alert(t('failed_add_customer'));
     } finally {
       setAddingCustomer(false);
     }
@@ -290,11 +290,11 @@ export default function POS() {
           if (Array.isArray(items) && items.length > 0) {
             setScannedItems(items);
           } else {
-            setScannerError("Could not read the receipt. Please try again or add items manually.");
+            setScannerError(t('scanner_error'));
           }
         } catch (err) {
           console.error("Gemini API Error:", err);
-          setScannerError("Could not read the receipt. Please try again or add items manually.");
+          setScannerError(t('scanner_error'));
         } finally {
           setScannerLoading(false);
           if (fileInputRef.current) fileInputRef.current.value = '';
@@ -303,7 +303,7 @@ export default function POS() {
       };
     } catch (err) {
       console.error("Error setting up Gemini:", err);
-      setScannerError("Could not read the receipt. Please try again or add items manually.");
+      setScannerError(t('scanner_error'));
       setScannerLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
       if (cameraInputRef.current) cameraInputRef.current.value = '';
@@ -313,7 +313,7 @@ export default function POS() {
   const confirmScannedItems = () => {
     const newCartItems = scannedItems.map(item => ({
       id: `scanned-${Date.now()}-${Math.random()}`,
-      name: item.name || 'Unknown Item',
+      name: item.name || t('unknown_item'),
       qty: Number(item.qty) || 1,
       price: Number(item.price) || 0,
       total: (Number(item.qty) || 1) * (Number(item.price) || 0),
@@ -511,7 +511,7 @@ export default function POS() {
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
               >
-                {category === 'All' ? t('all') : (category === 'Uncategorized' ? t('uncategorized') : category)}
+                {category === 'All' ? t('all') : (category === 'Uncategorized' ? t('uncategorized') : (t((category as string).toLowerCase()) || category))}
               </button>
             ))}
           </div>
@@ -534,7 +534,7 @@ export default function POS() {
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs text-gray-500 mb-0.5 truncate">{product.category === 'Uncategorized' ? t('uncategorized') : (product.category || t('uncategorized'))}</div>
+                    <div className="text-xs text-gray-500 mb-0.5 truncate">{product.category === 'Uncategorized' ? t('uncategorized') : (t(product.category?.toLowerCase()) || product.category || t('uncategorized'))}</div>
                     <div className="font-semibold text-gray-900 text-sm group-hover:text-indigo-600 line-clamp-2 leading-tight">
                       {product.name}
                     </div>

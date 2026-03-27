@@ -61,7 +61,7 @@ export default function Customers() {
       fetchCustomers();
     } catch (error) {
       console.error("Error saving customer:", error);
-      alert("Failed to save customer");
+      alert(t('failed_save_customer'));
     }
   };
 
@@ -72,7 +72,7 @@ export default function Customers() {
         fetchCustomers();
       } catch (error) {
         console.error("Error deleting customer:", error);
-        alert("Failed to delete customer");
+        alert(t('failed_delete_customer'));
       }
     }
   };

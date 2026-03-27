@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { useLanguage } from './context/LanguageContext';
 
 // Layouts
 import Layout from './components/Layout';
@@ -20,6 +21,7 @@ import StockTransfer from './pages/StockTransfer';
 import SalesHistory from './pages/SalesHistory';
 
 export default function App() {
+  const { t } = useLanguage();
   const [user, setUser] = useState<any>(null);
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,7 @@ export default function App() {
   }, []);
 
   if (loading) {
-    return <div className="flex items-center justify-center h-screen">Loading...</div>;
+    return <div className="flex items-center justify-center h-screen">{t('loading')}</div>;
   }
 
   if (!user) {
@@ -66,13 +68,13 @@ export default function App() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-gray-50">
         <div className="p-8 bg-white rounded-xl shadow-lg text-center max-w-md">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">Account Pending</h2>
-          <p className="text-gray-600 mb-6">Your account is waiting for administrator approval. Please contact the owner.</p>
+          <h2 className="text-2xl font-bold text-gray-800 mb-4">{t('account_pending')}</h2>
+          <p className="text-gray-600 mb-6">{t('account_pending_desc')}</p>
           <button 
             onClick={() => auth.signOut()}
             className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
           >
-            Sign Out
+            {t('sign_out')}
           </button>
         </div>
       </div>

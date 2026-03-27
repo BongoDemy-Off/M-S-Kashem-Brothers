@@ -105,13 +105,13 @@ export default function HR() {
           className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${activeTab === 'attendance' ? 'bg-indigo-50 text-indigo-700' : 'text-gray-600 hover:bg-gray-50'}`}
           onClick={() => setActiveTab('attendance')}
         >
-          {t('daily_attendance')}
+          {t('attendance')}
         </button>
         <button 
           className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${activeTab === 'salary' ? 'bg-indigo-50 text-indigo-700' : 'text-gray-600 hover:bg-gray-50'}`}
           onClick={() => setActiveTab('salary')}
         >
-          {t('salary_payment')}
+          {t('salary_processing')}
         </button>
       </div>
 

@@ -77,7 +77,7 @@ export default function Layout({ role }: { role: string | null }) {
         
         <div className="px-4 py-6">
           <div className="mb-6 px-2">
-            <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Menu</p>
+            <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">{t('menu')}</p>
           </div>
           <nav className="space-y-1.5">
             {filteredNavItems.map((item) => (
@@ -121,8 +121,8 @@ export default function Layout({ role }: { role: string | null }) {
                 {auth.currentUser?.displayName?.charAt(0) || 'U'}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate text-slate-200">{auth.currentUser?.displayName || 'User'}</p>
-                <p className="text-xs text-indigo-300/80 truncate capitalize">{role}</p>
+                <p className="text-sm font-medium truncate text-slate-200">{auth.currentUser?.displayName || t('user')}</p>
+                <p className="text-xs text-indigo-300/80 truncate capitalize">{t(role || '') || role}</p>
               </div>
             </div>
           </div>

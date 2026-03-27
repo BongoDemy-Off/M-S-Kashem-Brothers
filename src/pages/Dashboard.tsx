@@ -172,12 +172,17 @@ export default function Dashboard() {
         const last7Days = eachDayOfInterval({ start: sevenDaysAgo, end: today });
         const chartDataMap: Record<string, number> = {};
         last7Days.forEach(day => {
-          chartDataMap[format(day, 'MMM dd')] = 0;
+          const label = currentLang === 'bn' 
+            ? day.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' })
+            : format(day, 'MMM dd');
+          chartDataMap[label] = 0;
         });
 
         weeklySnap.docs.forEach(doc => {
           const data = doc.data();
-          const dayStr = format(new Date(data.date), 'MMM dd');
+          const dayStr = currentLang === 'bn'
+            ? new Date(data.date).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' })
+            : format(new Date(data.date), 'MMM dd');
           if (chartDataMap[dayStr] !== undefined) {
             chartDataMap[dayStr] += data.total;
           }
@@ -218,7 +223,7 @@ export default function Dashboard() {
     return t('welcome_evening');
   };
 
-  const userName = auth.currentUser?.displayName || 'User';
+  const userName = auth.currentUser?.displayName || t('user');
 
   if (loading && refreshKey === 0) {
     return (
@@ -232,8 +237,8 @@ export default function Dashboard() {
   const statCards = [
     { 
       title: t('todays_sales'), 
-      value: `৳${stats.dailySales.toLocaleString()}`, 
-      subtitle: `${t('profit')}: ৳${stats.dailyProfit.toLocaleString()}`,
+      value: `৳${stats.dailySales.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`, 
+      subtitle: `${t('profit')}: ৳${stats.dailyProfit.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`,
       icon: DollarSign, 
       color: 'bg-emerald-500',
       borderColor: 'border-emerald-500',
@@ -241,8 +246,8 @@ export default function Dashboard() {
     },
     { 
       title: t('monthly_sales'), 
-      value: `৳${stats.monthlySales.toLocaleString()}`, 
-      subtitle: `${t('profit')}: ৳${stats.monthlyProfit.toLocaleString()}`,
+      value: `৳${stats.monthlySales.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`, 
+      subtitle: `${t('profit')}: ৳${stats.monthlyProfit.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`,
       icon: TrendingUp, 
       color: 'bg-blue-500',
       borderColor: 'border-blue-500',
@@ -250,7 +255,7 @@ export default function Dashboard() {
     },
     { 
       title: t('total_receivable'), 
-      value: `৳${stats.totalReceivable.toLocaleString()}`, 
+      value: `৳${stats.totalReceivable.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`, 
       subtitle: t('from_customers'),
       icon: Users, 
       color: 'bg-amber-500',
@@ -259,7 +264,7 @@ export default function Dashboard() {
     },
     { 
       title: t('total_payable'), 
-      value: `৳${stats.totalPayable.toLocaleString()}`, 
+      value: `৳${stats.totalPayable.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`, 
       subtitle: t('to_suppliers'),
       icon: TrendingDown, 
       color: 'bg-rose-500',
@@ -273,7 +278,7 @@ export default function Dashboard() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{getGreeting()}, {userName}! 👋</h1>
-          <p className="text-sm text-gray-500 mt-1">Welcome back! Here's what's happening today.</p>
+          <p className="text-sm text-gray-500 mt-1">{t('welcome_subtitle')}</p>
         </div>
         <div className="flex items-center gap-3">
           <button 
@@ -342,10 +347,11 @@ export default function Dashboard() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} tickFormatter={(value) => `৳${value}`} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} tickFormatter={(value) => `৳${value.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`} />
                 <Tooltip 
                   cursor={{ fill: '#f8fafc' }}
                   contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  formatter={(value: number) => [`৳${value.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`, t('sales')]}
                 />
                 <Bar dataKey="sales" fill="url(#colorSales)" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -364,7 +370,7 @@ export default function Dashboard() {
                 </div>
                 <span className="font-medium text-gray-700">{t('total_products')}</span>
               </div>
-              <span className="text-xl font-bold text-gray-900">{stats.totalProducts}</span>
+              <span className="text-xl font-bold text-gray-900">{currentLang === 'bn' ? stats.totalProducts.toLocaleString('bn-BD') : stats.totalProducts}</span>
             </div>
             
             <div className="flex items-center justify-between p-4 bg-rose-50 rounded-xl">
@@ -374,7 +380,7 @@ export default function Dashboard() {
                 </div>
                 <span className="font-medium text-gray-700">{t('low_stock_items')}</span>
               </div>
-              <span className="text-xl font-bold text-rose-600">{stats.lowStockItems}</span>
+              <span className="text-xl font-bold text-rose-600">{currentLang === 'bn' ? stats.lowStockItems.toLocaleString('bn-BD') : stats.lowStockItems}</span>
             </div>
           </div>
         </div>
@@ -412,7 +418,7 @@ export default function Dashboard() {
                       {sale.customerName || t('walkin_customer')}
                     </td>
                     <td className="p-3 text-sm font-bold text-gray-900 text-right">
-                      ৳{sale.total.toLocaleString()}
+                      ৳{currentLang === 'bn' ? sale.total.toLocaleString('bn-BD') : sale.total.toLocaleString()}
                     </td>
                     <td className="p-3 text-center">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
@@ -453,12 +459,12 @@ export default function Dashboard() {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-gray-900">{product.name}</p>
-                    <p className="text-xs text-gray-500">{product.variant || product.category}</p>
+                    <p className="text-xs text-gray-500">{product.variant || t(product.category)}</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-rose-600">{product.totalStock} {t('in_stock')}</p>
-                  <p className="text-xs text-gray-500">{t('low_stock_threshold')}: {product.lowStockThreshold || 5}</p>
+                  <p className="text-sm font-bold text-rose-600">{currentLang === 'bn' ? product.totalStock.toLocaleString('bn-BD') : product.totalStock} {t('in_stock')}</p>
+                  <p className="text-xs text-gray-500">{t('low_stock_threshold')}: {currentLang === 'bn' ? (product.lowStockThreshold || 5).toLocaleString('bn-BD') : (product.lowStockThreshold || 5)}</p>
                 </div>
               </div>
             ))}
@@ -491,11 +497,11 @@ export default function Dashboard() {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-gray-900">{customer.name}</p>
-                    <p className="text-xs text-gray-500">{customer.phone || 'No phone'}</p>
+                    <p className="text-xs text-gray-500">{customer.phone || t('no_phone')}</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-amber-600">৳{customer.totalDue?.toLocaleString()}</p>
+                  <p className="text-sm font-bold text-amber-600">৳{currentLang === 'bn' ? customer.totalDue?.toLocaleString('bn-BD') : customer.totalDue?.toLocaleString()}</p>
                   <p className="text-xs text-gray-500">{t('pending_due')}</p>
                 </div>
               </div>
@@ -512,7 +518,7 @@ export default function Dashboard() {
 
       {/* Business Insights */}
       <div className="mt-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-6">Business Insights (This Month)</h2>
+        <h2 className="text-xl font-bold text-gray-900 mb-6">{t('business_insights')}</h2>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Top Selling Products */}
           <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100">
@@ -530,16 +536,16 @@ export default function Dashboard() {
                 <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-xl">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm">
-                      #{idx + 1}
+                      #{currentLang === 'bn' ? (idx + 1).toLocaleString('bn-BD') : idx + 1}
                     </div>
                     <div>
                       <p className="text-sm font-medium text-gray-900">{product.name}</p>
-                      <p className="text-xs text-gray-500">{product.qty} units sold</p>
+                      <p className="text-xs text-gray-500">{currentLang === 'bn' ? product.qty.toLocaleString('bn-BD') : product.qty} {t('units_sold')}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-gray-900">৳{product.revenue.toLocaleString()}</p>
-                    <p className="text-xs text-gray-500">Revenue</p>
+                    <p className="text-sm font-bold text-gray-900">৳{currentLang === 'bn' ? product.revenue.toLocaleString('bn-BD') : product.revenue.toLocaleString()}</p>
+                    <p className="text-xs text-gray-500">{t('revenue')}</p>
                   </div>
                 </div>
               ))}
@@ -578,7 +584,7 @@ export default function Dashboard() {
                       ))}
                     </Pie>
                     <Tooltip 
-                      formatter={(value: number) => `৳${value.toLocaleString()}`}
+                      formatter={(value: number) => `৳${value.toLocaleString(currentLang === 'bn' ? 'bn-BD' : undefined)}`}
                       contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                     />
                   </PieChart>
@@ -586,7 +592,7 @@ export default function Dashboard() {
               ) : (
                 <div className="text-center text-gray-500">
                   <PieChartIcon size={32} className="mx-auto mb-2 text-gray-400" />
-                  <p className="text-sm font-medium">No category data available</p>
+                  <p className="text-sm font-medium">{t('no_category_data')}</p>
                 </div>
               )}
             </div>
@@ -596,7 +602,7 @@ export default function Dashboard() {
                 {categoryData.map((entry, index) => (
                   <div key={index} className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
-                    <span className="text-xs text-gray-600">{entry.name}</span>
+                    <span className="text-xs text-gray-600">{t(entry.name.toLowerCase()) || entry.name}</span>
                   </div>
                 ))}
               </div>

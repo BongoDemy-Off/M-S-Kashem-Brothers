@@ -463,8 +463,8 @@ export default function Reports() {
                     <tr key={t.id} className="hover:bg-indigo-50/40 transition-colors">
                       <td className="p-4 text-sm">{currentLang === 'bn' ? new Date(t.date).toLocaleString('bn-BD') : new Date(t.date).toLocaleString()}</td>
                       <td className="p-4 font-medium">{t.productName}</td>
-                      <td className="p-4 capitalize">{t.fromLocation}</td>
-                      <td className="p-4 capitalize">{t.toLocation}</td>
+                      <td className="p-4 capitalize">{t(t.fromLocation.toLowerCase()) || t.fromLocation}</td>
+                      <td className="p-4 capitalize">{t(t.toLocation.toLowerCase()) || t.toLocation}</td>
                       <td className="p-4 text-right font-bold text-indigo-600">{currentLang === 'bn' ? t.quantity.toLocaleString('bn-BD') : t.quantity}</td>
                     </tr>
                   ))}
